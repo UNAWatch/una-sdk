@@ -87,19 +87,40 @@ enum class RunAlertKind : uint8_t {
 // =============================================================================
 
 /**
+ * Where the run is on a track, each tick (Run::TrackSource::status()).
+ */
+struct OnTrack {
+    enum Segment : uint8_t { NONE = 0, ROAD, TRACK };   ///< As Oval::Session::Segment
+    /// As Run::CalState
+    enum Cal : uint8_t { CAL_NONE = 0, CALIBRATING, LOCKED, NOT_STANDARD, STORED };
+
+    uint8_t  segment        = NONE;
+    uint8_t  trackNumber    = 0;     ///< A stored track's number; 0 if not stored
+    uint8_t  lane           = 0;     ///< 0: "No lane" (the road)
+    uint8_t  cal            = CAL_NONE;
+    uint8_t  calLaps        = 0;     ///< Laps of calibration coverage so far (until locked)
+    uint8_t  newTrackNumber = 0;     ///< The number a new track would be saved as (a free one, or the
+                                     ///< least recently used track's); 0 if every track is kept
+    bool     weakGps        = false;
+    bool     fitLocked      = false; ///< As Run::TrackStatus::fitLocked: a new track's calibration locked
+    uint16_t autoJoins      = 0;     ///< Known tracks the run joined by itself, this run (the notice)
+    float    trackM         = 0.0f;  ///< Distance on a track so far
+};
+
+/**
  * @brief Real-time metrics snapshot; updated every second by the Service.
  *
  * All distances are in metres, speeds in m/s, pace in s/m, times in seconds.
  * The GUI converts to display units as needed.
  *
  * @note This snapshot exists for the GUI only. The live speed and pace it
- *       carries are corrected against the position track and smoothed. The
- *       averages are not: they come from the distance and time totals.
+ *       carries are the run's distance over a rolling window. The averages
+ *       come from the distance and time totals.
  */
 struct Data {
 
     // Pace, s/m
-    float pace        = 0.0f;   ///< Live pace, corrected and smoothed (see GpsSpeedFilter)
+    float pace        = 0.0f;   ///< Live pace, from the distance over a rolling window
     float avgPace     = 0.0f;
     float lapPace     = 0.0f;
 
@@ -137,6 +158,8 @@ struct Data {
 
     // Interval training (populated only when intervalsMode == true)
     IntervalsData intervals {};
+
+    OnTrack onTrack {};
 };
 
 } // namespace Track
