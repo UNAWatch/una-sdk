@@ -592,6 +592,38 @@ TEST(LapCounter, WalkingAcrossTheGateWhilePaused)
     }
 }
 
+TEST(LapCounter, CrossingAfterTheResumeReplacesAPassInThePause)
+{
+    for (uint32_t seed : kSeeds) {
+        // Pause 5 m before the line, walk 5 m over it and 20 m back, resume
+        // 15 m short of it: the crossing run after the resume replaces the
+        // pass made in the pause. Neither walk counts; the 15 m back to the
+        // line, run, does.
+        Generator g(TraceGen::Track(), noisy(3.0f), seed);
+        g.begin(0.1f, 1);
+        g.run(2 * 400.0 - 5.0, runner());
+        g.pause();
+        g.shuttle(30.0, 10.0f, 1.0f);
+        g.resume();
+        g.run(2 * 400.0 + 15.0, runner());
+        g.run(kTailM, runner());
+        const Trace tr = g.finish();
+        ASSERT_EQ(tr.lapCreditM.size(), 4u);
+        double want = 0.0;
+        for (double c : tr.lapCreditM) {
+            want += c;
+        }
+        ASSERT_NEAR(want, 4 * 400.0 + 10.0, 0.01) << "the truth leaves the walks out";
+
+        const Replay::Result r = Replay::run(tr);
+        EXPECT_EQ(r.decreases, 0u) << "seed " << seed;
+        ASSERT_EQ(r.events.size(), 4u) << "seed " << seed;
+        EXPECT_EQ(r.missed, 0) << "seed " << seed;
+        // The walk up to the line, from the readings either side of it.
+        EXPECT_NEAR(r.events.back().totalM, want, 12.0) << "seed " << seed;
+    }
+}
+
 TEST(LapCounter, WalkingBackAndForthOverTheGateWhilePaused)
 {
     for (uint32_t seed : {1u, 2u, 3u}) {

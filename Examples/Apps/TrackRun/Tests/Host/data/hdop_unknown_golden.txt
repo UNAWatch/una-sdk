@@ -2,11 +2,11 @@ counter ev 90 0 1 1089502 84002 414.702667 414.702667
 counter ev 174 0 2 1173687 84185 414.702667 829.405334
 counter ev 259 0 3 1258629 84942 414.702667 1244.10803
 counter ev 344 0 4 1343941 85312 414.702667 1658.81067
-counter ev 449 0 5 1448650 84709 415.32428 2074.13501
-counter ev 548 0 6 1547144 98494 430.03363 2504.16846
-counter ev 646 0 7 1645413 98269 430.03363 2934.20215
-counter ev 743 0 8 1742449 97036 430.03363 3364.23584
-counter ev 839 0 9 1838286 95837 430.03363 3794.26953
+counter ev 449 0 5 1448650 84709 415.263367 2074.07397
+counter ev 548 0 6 1547144 98494 430.03363 2504.10767
+counter ev 646 0 7 1645413 98269 430.03363 2934.14136
+counter ev 743 0 8 1742449 97036 430.03363 3364.1748
+counter ev 839 0 9 1838286 95837 430.03363 3794.2085
 counter tot 0 0
 counter tot 3 0
 counter tot 6 0
@@ -150,146 +150,146 @@ counter tot 417 2006.56799
 counter tot 420 2018.10425
 counter tot 423 2032.52222
 counter tot 426 2046.42749
-counter tot 429 2056.69849
-counter tot 432 2056.69849
-counter tot 435 2056.69849
-counter tot 438 2056.69849
-counter tot 441 2056.69849
-counter tot 444 2056.69849
-counter tot 447 2056.69849
-counter tot 450 2078.29785
-counter tot 453 2095.19067
-counter tot 456 2109.10352
-counter tot 459 2120.89526
-counter tot 462 2135.45215
-counter tot 465 2151.29785
-counter tot 468 2167.39453
-counter tot 471 2179.01147
-counter tot 474 2190.61035
-counter tot 477 2203.37671
-counter tot 480 2217.6687
-counter tot 483 2230.45996
-counter tot 486 2246.21631
-counter tot 489 2257.55908
-counter tot 492 2267.19995
-counter tot 495 2282.06616
-counter tot 498 2297.33887
-counter tot 501 2312.52368
-counter tot 504 2327.12231
-counter tot 507 2338.35034
-counter tot 510 2354.04053
-counter tot 513 2365.38672
-counter tot 516 2380.77905
-counter tot 519 2395.24268
-counter tot 522 2407.25708
-counter tot 525 2419.34326
-counter tot 528 2435.66821
-counter tot 531 2448.41431
-counter tot 534 2466.21411
-counter tot 537 2478.96582
-counter tot 540 2490.46924
-counter tot 543 2495.56787
-counter tot 546 2495.56787
-counter tot 549 2511.92334
-counter tot 552 2524.01294
-counter tot 555 2536.27881
-counter tot 558 2547.65015
-counter tot 561 2560.65259
-counter tot 564 2573.52368
-counter tot 567 2586.96509
-counter tot 570 2598.53369
-counter tot 573 2613.54761
-counter tot 576 2623.63843
-counter tot 579 2635.52734
-counter tot 582 2651.06006
-counter tot 585 2666.34277
-counter tot 588 2680.69873
-counter tot 591 2695.07349
-counter tot 594 2709.38501
-counter tot 597 2723.65112
-counter tot 600 2735.3374
-counter tot 603 2749.79883
-counter tot 606 2764.36523
-counter tot 609 2777.14404
-counter tot 612 2787.89307
-counter tot 615 2804.01904
-counter tot 618 2817.49512
-counter tot 621 2828.39062
-counter tot 624 2844.25586
-counter tot 627 2856.78198
-counter tot 630 2867.27026
-counter tot 633 2882.59814
-counter tot 636 2892.23584
-counter tot 639 2905.08252
-counter tot 642 2916.40503
-counter tot 645 2925.60156
-counter tot 648 2944.521
-counter tot 651 2957.31787
-counter tot 654 2971.91919
-counter tot 657 2985.18042
-counter tot 660 3001.9585
-counter tot 663 3018.69067
-counter tot 666 3030.8894
-counter tot 669 3047.00781
-counter tot 672 3056.20435
-counter tot 675 3069.67236
-counter tot 678 3083.59033
-counter tot 681 3096.63281
-counter tot 684 3112.25806
-counter tot 687 3124.21191
-counter tot 690 3139.29297
-counter tot 693 3152.40381
-counter tot 696 3169.90234
-counter tot 699 3182.38403
-counter tot 702 3196.45801
-counter tot 705 3209.89062
-counter tot 708 3222.38013
-counter tot 711 3235.83032
-counter tot 714 3246.94116
-counter tot 717 3260.25439
-counter tot 720 3272.00146
-counter tot 723 3289.82202
-counter tot 726 3303.15405
-counter tot 729 3316.75195
-counter tot 732 3327.46826
-counter tot 735 3342.90356
-counter tot 738 3353.01172
-counter tot 741 3355.63525
-counter tot 744 3370.28687
-counter tot 747 3384.23657
-counter tot 750 3400.38379
-counter tot 753 3412.94116
-counter tot 756 3427.76782
-counter tot 759 3439.71118
-counter tot 762 3455.93335
-counter tot 765 3467.66284
-counter tot 768 3477.11426
-counter tot 771 3491.18677
-counter tot 774 3502.82275
-counter tot 777 3515.25732
-counter tot 780 3529.61206
-counter tot 783 3543.42139
-counter tot 786 3555.68213
-counter tot 789 3567.78809
-counter tot 792 3580.98291
-counter tot 795 3592.01904
-counter tot 798 3605.46387
-counter tot 801 3619.46606
-counter tot 804 3631.84302
-counter tot 807 3642.62207
-counter tot 810 3655.59888
-counter tot 813 3671.9917
-counter tot 816 3688.90918
-counter tot 819 3701.16528
-counter tot 822 3714.36816
-counter tot 825 3728.41162
-counter tot 828 3743.15991
-counter tot 831 3756.03149
-counter tot 834 3769.13525
-counter tot 837 3781.43457
-counter tot 840 3803.43994
-counter tot 843 3815.34253
-counter tot 846 3828.1333
+counter tot 429 2058.34668
+counter tot 432 2058.34668
+counter tot 435 2058.34668
+counter tot 438 2058.34668
+counter tot 441 2058.34668
+counter tot 444 2058.34668
+counter tot 447 2058.34668
+counter tot 450 2078.21924
+counter tot 453 2095.04004
+counter tot 456 2108.89355
+counter tot 459 2120.63501
+counter tot 462 2135.13013
+counter tot 465 2150.90845
+counter tot 468 2166.93652
+counter tot 471 2178.50391
+counter tot 474 2190.05322
+counter tot 477 2202.76538
+counter tot 480 2216.99658
+counter tot 483 2229.73315
+counter tot 486 2245.42285
+counter tot 489 2256.71704
+counter tot 492 2266.31689
+counter tot 495 2281.11987
+counter tot 498 2296.32739
+counter tot 501 2311.44775
+counter tot 504 2325.98413
+counter tot 507 2337.16431
+counter tot 510 2352.7876
+counter tot 513 2364.08545
+counter tot 516 2379.41235
+counter tot 519 2393.81421
+counter tot 522 2405.77759
+counter tot 525 2417.81226
+counter tot 528 2434.06763
+counter tot 531 2446.75952
+counter tot 534 2464.4834
+counter tot 537 2477.18091
+counter tot 540 2488.63525
+counter tot 543 2495.50708
+counter tot 546 2495.50708
+counter tot 549 2511.86255
+counter tot 552 2523.9519
+counter tot 555 2536.21802
+counter tot 558 2547.58911
+counter tot 561 2560.59155
+counter tot 564 2573.46265
+counter tot 567 2586.90405
+counter tot 570 2598.4729
+counter tot 573 2613.48657
+counter tot 576 2623.57739
+counter tot 579 2635.46655
+counter tot 582 2650.99927
+counter tot 585 2666.28198
+counter tot 588 2680.63794
+counter tot 591 2695.01245
+counter tot 594 2709.32397
+counter tot 597 2723.59033
+counter tot 600 2735.27661
+counter tot 603 2749.73804
+counter tot 606 2764.30444
+counter tot 609 2777.08301
+counter tot 612 2787.83228
+counter tot 615 2803.95801
+counter tot 618 2817.43433
+counter tot 621 2828.32983
+counter tot 624 2844.19507
+counter tot 627 2856.72095
+counter tot 630 2867.20923
+counter tot 633 2882.53711
+counter tot 636 2892.17505
+counter tot 639 2905.02173
+counter tot 642 2916.34424
+counter tot 645 2925.54053
+counter tot 648 2944.45996
+counter tot 651 2957.25684
+counter tot 654 2971.85815
+counter tot 657 2985.11938
+counter tot 660 3001.89746
+counter tot 663 3018.62988
+counter tot 666 3030.82861
+counter tot 669 3046.94702
+counter tot 672 3056.14331
+counter tot 675 3069.61133
+counter tot 678 3083.5293
+counter tot 681 3096.57202
+counter tot 684 3112.19727
+counter tot 687 3124.15112
+counter tot 690 3139.23193
+counter tot 693 3152.34277
+counter tot 696 3169.84155
+counter tot 699 3182.32324
+counter tot 702 3196.39722
+counter tot 705 3209.82983
+counter tot 708 3222.31934
+counter tot 711 3235.76929
+counter tot 714 3246.88037
+counter tot 717 3260.1936
+counter tot 720 3271.94067
+counter tot 723 3289.76123
+counter tot 726 3303.09326
+counter tot 729 3316.69116
+counter tot 732 3327.40723
+counter tot 735 3342.84277
+counter tot 738 3352.95068
+counter tot 741 3355.57422
+counter tot 744 3370.22583
+counter tot 747 3384.17578
+counter tot 750 3400.32275
+counter tot 753 3412.88037
+counter tot 756 3427.70703
+counter tot 759 3439.65015
+counter tot 762 3455.87231
+counter tot 765 3467.60205
+counter tot 768 3477.05322
+counter tot 771 3491.12598
+counter tot 774 3502.76172
+counter tot 777 3515.19653
+counter tot 780 3529.55103
+counter tot 783 3543.36035
+counter tot 786 3555.62134
+counter tot 789 3567.72705
+counter tot 792 3580.92188
+counter tot 795 3591.95825
+counter tot 798 3605.40283
+counter tot 801 3619.40527
+counter tot 804 3631.78198
+counter tot 807 3642.56104
+counter tot 810 3655.53809
+counter tot 813 3671.93091
+counter tot 816 3688.84839
+counter tot 819 3701.10425
+counter tot 822 3714.30713
+counter tot 825 3728.35059
+counter tot 828 3743.09912
+counter tot 831 3755.9707
+counter tot 834 3769.07422
+counter tot 837 3781.37354
+counter tot 840 3803.37915
+counter tot 843 3815.28174
+counter tot 846 3828.07251
 scratch ev 90 0 1 1089502 84002 414.702667 414.702667 1
 scratch ev 93 2 1 1089153 83653 0 414.702667 1
 scratch ev 142 3 0 1142000 0 0 414.702667 1
@@ -301,15 +301,15 @@ scratch ev 262 2 3 1258896 85115 0 1244.10803 2
 scratch ev 345 0 4 1344727 85831 414.702667 1658.81067 2
 scratch ev 348 4 0 1348000 0 0 1658.81067 2
 scratch ev 348 2 4 1344745 85849 0 1658.81067 2
-scratch ev 450 0 5 1449000 84255 416.047668 2074.8584 2
-scratch ev 547 0 6 1546156 97156 430.03363 2504.89209 2
-scratch ev 550 2 6 1546446 97446 0 2504.89209 2
-scratch ev 645 0 7 1644643 98197 430.03363 2934.92554 2
-scratch ev 648 2 7 1644757 98311 0 2934.92554 2
-scratch ev 742 0 8 1741628 96871 430.03363 3364.95923 2
-scratch ev 745 2 8 1741739 96982 0 3364.95923 2
-scratch ev 839 0 9 1838134 96395 430.03363 3794.99292 2
-scratch ev 842 2 9 1838040 96301 0 3794.99292 2
+scratch ev 450 0 5 1449000 84255 412.57019 2071.38086 2
+scratch ev 547 0 6 1546156 97156 430.03363 2501.41455 2
+scratch ev 550 2 6 1546446 97446 0 2501.41455 2
+scratch ev 645 0 7 1644643 98197 430.03363 2931.44824 2
+scratch ev 648 2 7 1644757 98311 0 2931.44824 2
+scratch ev 742 0 8 1741628 96871 430.03363 3361.48169 2
+scratch ev 745 2 8 1741739 96982 0 3361.48169 2
+scratch ev 839 0 9 1838134 96395 430.03363 3791.51538 2
+scratch ev 842 2 9 1838040 96301 0 3791.51538 2
 scratch tot 0 0 0
 scratch tot 3 0 0
 scratch tot 6 0 1
@@ -460,140 +460,140 @@ scratch tot 438 2073.01343 2
 scratch tot 441 2073.01343 2
 scratch tot 444 2073.01343 2
 scratch tot 447 2073.01343 2
-scratch tot 450 2082.69189 2
-scratch tot 453 2090.88647 2
-scratch tot 456 2107.86572 2
-scratch tot 459 2122.18799 2
-scratch tot 462 2134.45679 2
-scratch tot 465 2147.10449 2
-scratch tot 468 2164.75586 2
-scratch tot 471 2178.00024 2
-scratch tot 474 2191.40015 2
-scratch tot 477 2202.11353 2
-scratch tot 480 2214.34106 2
-scratch tot 483 2226.68091 2
-scratch tot 486 2240.61841 2
-scratch tot 489 2248.13403 2
-scratch tot 492 2260.7478 2
-scratch tot 495 2274.09888 2
-scratch tot 498 2290.44629 2
-scratch tot 501 2300.44824 2
-scratch tot 504 2314.32227 2
-scratch tot 507 2327.69409 2
-scratch tot 510 2342.09131 2
-scratch tot 513 2357.90601 2
-scratch tot 516 2371.04639 2
-scratch tot 519 2382.99683 2
-scratch tot 522 2396.65259 2
-scratch tot 525 2408.46484 2
-scratch tot 528 2422.3186 2
-scratch tot 531 2436.22607 2
-scratch tot 534 2451.40967 2
-scratch tot 537 2462.47266 2
-scratch tot 540 2475.25 2
-scratch tot 543 2489.5498 2
-scratch tot 546 2504.44556 2
-scratch tot 549 2515.84131 2
-scratch tot 552 2527.80249 2
-scratch tot 555 2545.65649 2
-scratch tot 558 2556.93579 2
-scratch tot 561 2567.76099 2
-scratch tot 564 2579.84033 2
-scratch tot 567 2594.39941 2
-scratch tot 570 2610.75781 2
-scratch tot 573 2619.63306 2
-scratch tot 576 2634.22998 2
-scratch tot 579 2644.59009 2
-scratch tot 582 2662.1543 2
-scratch tot 585 2674.75195 2
-scratch tot 588 2683.20435 2
-scratch tot 591 2701.2229 2
-scratch tot 594 2712.69189 2
-scratch tot 597 2727.32153 2
-scratch tot 600 2740.37451 2
-scratch tot 603 2754.52344 2
-scratch tot 606 2767.85962 2
-scratch tot 609 2782.41846 2
-scratch tot 612 2798.06689 2
-scratch tot 615 2811.15942 2
-scratch tot 618 2822.00952 2
-scratch tot 621 2835.37085 2
-scratch tot 624 2848.3064 2
-scratch tot 627 2863.52515 2
-scratch tot 630 2872.97314 2
-scratch tot 633 2886.08008 2
-scratch tot 636 2895.91943 2
-scratch tot 639 2910.29712 2
-scratch tot 642 2922.12256 2
-scratch tot 645 2935.80518 2
-scratch tot 648 2948.8042 2
-scratch tot 651 2960.38013 2
-scratch tot 654 2976.43604 2
-scratch tot 657 2987.90137 2
-scratch tot 660 3003.37866 2
-scratch tot 663 3016.10352 2
-scratch tot 666 3032.21997 2
-scratch tot 669 3046.34912 2
-scratch tot 672 3059.4021 2
-scratch tot 675 3070.354 2
-scratch tot 678 3087.47778 2
-scratch tot 681 3098.7998 2
-scratch tot 684 3113.18335 2
-scratch tot 687 3126.66553 2
-scratch tot 690 3141.01733 2
-scratch tot 693 3153.37549 2
-scratch tot 696 3167.19849 2
-scratch tot 699 3178.89819 2
-scratch tot 702 3189.5354 2
-scratch tot 705 3206.82227 2
-scratch tot 708 3217.46924 2
-scratch tot 711 3229.0437 2
-scratch tot 714 3243.87549 2
-scratch tot 717 3255.3877 2
-scratch tot 720 3270.02808 2
-scratch tot 723 3282.41016 2
-scratch tot 726 3294.89331 2
-scratch tot 729 3308.69116 2
-scratch tot 732 3320.33228 2
-scratch tot 735 3338.59521 2
-scratch tot 738 3349.1626 2
-scratch tot 741 3363.61768 2
-scratch tot 744 3374.84668 2
-scratch tot 747 3391.49927 2
-scratch tot 750 3406.26855 2
-scratch tot 753 3417.04932 2
-scratch tot 756 3431.22046 2
-scratch tot 759 3446.48071 2
-scratch tot 762 3457.50439 2
-scratch tot 765 3472.50024 2
-scratch tot 768 3487.75049 2
-scratch tot 771 3497.98877 2
-scratch tot 774 3508.59473 2
-scratch tot 777 3524.40356 2
-scratch tot 780 3535.13135 2
-scratch tot 783 3548.78467 2
-scratch tot 786 3564.72461 2
-scratch tot 789 3574.95361 2
-scratch tot 792 3585.50122 2
-scratch tot 795 3599.47754 2
-scratch tot 798 3614.22998 2
-scratch tot 801 3623.57666 2
-scratch tot 804 3637.82324 2
-scratch tot 807 3651.66748 2
-scratch tot 810 3666.01074 2
-scratch tot 813 3678.31934 2
-scratch tot 816 3695.39502 2
-scratch tot 819 3708.2666 2
-scratch tot 822 3721.11719 2
-scratch tot 825 3734.07373 2
-scratch tot 828 3746.0769 2
-scratch tot 831 3759.8562 2
-scratch tot 834 3777.86426 2
-scratch tot 837 3790.63574 2
-scratch tot 840 3802.95752 2
-scratch tot 843 3818.46411 2
-scratch tot 846 3834.53857 2
-scratch end 3834.53857 2 2
+scratch tot 450 2079.21436 2
+scratch tot 453 2087.40894 2
+scratch tot 456 2104.38818 2
+scratch tot 459 2118.71045 2
+scratch tot 462 2130.97925 2
+scratch tot 465 2143.62695 2
+scratch tot 468 2161.27832 2
+scratch tot 471 2174.52271 2
+scratch tot 474 2187.92261 2
+scratch tot 477 2198.63599 2
+scratch tot 480 2210.86353 2
+scratch tot 483 2223.20337 2
+scratch tot 486 2237.14087 2
+scratch tot 489 2244.65649 2
+scratch tot 492 2257.27026 2
+scratch tot 495 2270.62134 2
+scratch tot 498 2286.96875 2
+scratch tot 501 2296.9707 2
+scratch tot 504 2310.84473 2
+scratch tot 507 2324.21655 2
+scratch tot 510 2338.61377 2
+scratch tot 513 2354.42847 2
+scratch tot 516 2367.56885 2
+scratch tot 519 2379.51929 2
+scratch tot 522 2393.17505 2
+scratch tot 525 2404.9873 2
+scratch tot 528 2418.84106 2
+scratch tot 531 2432.74854 2
+scratch tot 534 2447.93213 2
+scratch tot 537 2458.99512 2
+scratch tot 540 2471.77246 2
+scratch tot 543 2486.07227 2
+scratch tot 546 2500.96802 2
+scratch tot 549 2512.36377 2
+scratch tot 552 2524.32495 2
+scratch tot 555 2542.17896 2
+scratch tot 558 2553.45825 2
+scratch tot 561 2564.28345 2
+scratch tot 564 2576.36279 2
+scratch tot 567 2590.92188 2
+scratch tot 570 2607.28027 2
+scratch tot 573 2616.15552 2
+scratch tot 576 2630.75244 2
+scratch tot 579 2641.11255 2
+scratch tot 582 2658.67676 2
+scratch tot 585 2671.27441 2
+scratch tot 588 2679.72681 2
+scratch tot 591 2697.74536 2
+scratch tot 594 2709.21436 2
+scratch tot 597 2723.84399 2
+scratch tot 600 2736.89697 2
+scratch tot 603 2751.0459 2
+scratch tot 606 2764.38208 2
+scratch tot 609 2778.94092 2
+scratch tot 612 2794.58936 2
+scratch tot 615 2807.68188 2
+scratch tot 618 2818.53198 2
+scratch tot 621 2831.89331 2
+scratch tot 624 2844.82886 2
+scratch tot 627 2860.04761 2
+scratch tot 630 2869.49561 2
+scratch tot 633 2882.60254 2
+scratch tot 636 2892.44189 2
+scratch tot 639 2906.81958 2
+scratch tot 642 2918.64502 2
+scratch tot 645 2932.32764 2
+scratch tot 648 2945.3269 2
+scratch tot 651 2956.90283 2
+scratch tot 654 2972.95874 2
+scratch tot 657 2984.42407 2
+scratch tot 660 2999.90137 2
+scratch tot 663 3012.62622 2
+scratch tot 666 3028.74268 2
+scratch tot 669 3042.87183 2
+scratch tot 672 3055.9248 2
+scratch tot 675 3066.87671 2
+scratch tot 678 3084.00049 2
+scratch tot 681 3095.32251 2
+scratch tot 684 3109.70605 2
+scratch tot 687 3123.18823 2
+scratch tot 690 3137.54004 2
+scratch tot 693 3149.89844 2
+scratch tot 696 3163.72119 2
+scratch tot 699 3175.4209 2
+scratch tot 702 3186.05811 2
+scratch tot 705 3203.34497 2
+scratch tot 708 3213.99194 2
+scratch tot 711 3225.56641 2
+scratch tot 714 3240.39844 2
+scratch tot 717 3251.9104 2
+scratch tot 720 3266.55078 2
+scratch tot 723 3278.93286 2
+scratch tot 726 3291.41602 2
+scratch tot 729 3305.21387 2
+scratch tot 732 3316.85498 2
+scratch tot 735 3335.11792 2
+scratch tot 738 3345.6853 2
+scratch tot 741 3360.14014 2
+scratch tot 744 3371.36914 2
+scratch tot 747 3388.02173 2
+scratch tot 750 3402.79102 2
+scratch tot 753 3413.57178 2
+scratch tot 756 3427.74292 2
+scratch tot 759 3443.00317 2
+scratch tot 762 3454.02686 2
+scratch tot 765 3469.02271 2
+scratch tot 768 3484.27295 2
+scratch tot 771 3494.51123 2
+scratch tot 774 3505.11719 2
+scratch tot 777 3520.92603 2
+scratch tot 780 3531.65381 2
+scratch tot 783 3545.30713 2
+scratch tot 786 3561.24707 2
+scratch tot 789 3571.47607 2
+scratch tot 792 3582.02368 2
+scratch tot 795 3596 2
+scratch tot 798 3610.75244 2
+scratch tot 801 3620.09912 2
+scratch tot 804 3634.3457 2
+scratch tot 807 3648.18994 2
+scratch tot 810 3662.5332 2
+scratch tot 813 3674.8418 2
+scratch tot 816 3691.91748 2
+scratch tot 819 3704.78906 2
+scratch tot 822 3717.63965 2
+scratch tot 825 3730.59619 2
+scratch tot 828 3742.59937 2
+scratch tot 831 3756.37866 2
+scratch tot 834 3774.38672 2
+scratch tot 837 3787.1582 2
+scratch tot 840 3799.47998 2
+scratch tot 843 3814.98657 2
+scratch tot 846 3831.06104 2
+scratch end 3831.06104 2 2
 stored ev 87 0 1 1086260 80760 400 400 2
 stored ev 90 2 1 1086304 80804 0 400 2
 stored ev 169 0 2 1168156 81852 400 800 2

@@ -948,6 +948,8 @@ void Generator::joinTrack(double tau, uint8_t lane)
     mGatesOff     = 0;
     mFrac         = 0.0;
     mSegFracStart = 0.0;
+    mPassInPause  = false; // the lap the walk carried to is gone
+    mPauseWalkFrac = 0.0;
     mCreditBase   = 0.0;
     mDetourE      = 0.0;
     mPhysPos      = mPhysMax;
@@ -971,6 +973,8 @@ void Generator::leaveToRoad()
     mCreditBase   = 0.0;
     mFrac         = 0.0;
     mSegFracStart = 0.0;
+    mPassInPause  = false; // the lap the walk carried to is gone
+    mPauseWalkFrac = 0.0;
     mDetourE      = 0.0;
     if (!mOut.visits.empty()) {
         TrackVisit& v = mOut.visits.back();
@@ -994,6 +998,8 @@ void Generator::lapPress()
     mCreditBase   = 0.0;
     mFrac         = 0.0;
     mSegFracStart = 0.0;
+    mPassInPause  = false; // the lap the walk carried to is gone
+    mPauseWalkFrac = 0.0;
     mTauGate      = mTu;
     mSegCross0    = mOut.crossMs.size();
     mGatesOff     = 0;

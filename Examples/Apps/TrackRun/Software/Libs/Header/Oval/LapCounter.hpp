@@ -142,6 +142,10 @@ public:
     /** Credited laps plus the part-lap estimate. Never decreases. */
     float totalDistanceM() const noexcept;
 
+    /** The GPS odometer, unscaled: what the readings ran, the paused part of
+     *  each step left out. Times gpsRatio() for true metres. */
+    float odometerM() const noexcept { return mOdoM; }
+
     /** Sum of the credited laps only. */
     float creditedDistanceM() const noexcept { return static_cast<float>(mCreditedM); }
 
@@ -251,7 +255,10 @@ private:
 
     /** learnRatio: a Lap teaches the GPS ratio, unless its GPS distance is
      *  only what a hidden lap credited before it left over. */
-    void completeLap(EventType type, const LapPoint& at, Events& ev, bool learnRatio = true) noexcept;
+    /** lenM: the lap's credited length, when not a lap of the lanes (or the
+     *  held pass's length). */
+    void completeLap(EventType type, const LapPoint& at, Events& ev, bool learnRatio = true,
+                     float lenM = -1.0f) noexcept;
     void startLap(const LapPoint& at) noexcept;
 
     Config    mCfg;
@@ -279,6 +286,8 @@ private:
     float    mPendingLenM    = 0.0f;
     bool     mPausePass      = false; ///< The held pass was in a pause: the walk past the line comes off at the resume
     Reading  mPausePrev;              ///< The last good reading at the pause
+    bool     mPauseLap       = false; ///< The held pass was in a pause
+    float    mPauseLapLenM   = 0.0f;  ///< Its lap less the walk up to the line
     uint32_t mPauseStartT    = 0;
     uint32_t mPausedTotalMs  = 0; ///< Completed pauses only
     uint32_t mLastPauseT     = 0; ///< Start of the last completed pause

@@ -181,6 +181,7 @@ void LapCounter::clearRun() noexcept
     mPending    = LapPoint();
     mHavePendingLen = false;
     mPausePass  = false;
+    mPauseLap   = false;
     mGapInLap   = false;
 
     mCreditedM  = 0.0;
@@ -612,7 +613,9 @@ void LapCounter::updateOdometer(const Sample& s, bool good, Vec2 p) noexcept
     mHaveOdoT = true;
     mOdoT     = s.tMs;
 
-    if (have && !mPaused) {
+    // The step into a pause keeps its share before the pause, as in Run; one
+    // wholly in the pause has none.
+    if (have) {
         mOdoM += delta;
     }
 }
@@ -1164,7 +1167,16 @@ void LapCounter::onForwardPass(const Reading& prev, const Reading& cur, float f,
         if (hidden) {
             completeLap(EventType::MissedLap, mOneLap, ev);
         }
-        completeLap(EventType::Lap, at, ev, !hidden);
+        if (mState == GateState::Passed && mPauseLap) {
+            // It replaces a pass made in a pause: the walk up to the line
+            // still does not count, and what was run since the pass does.
+            // The runner is on the line now, so no walk past it comes off.
+            const float lap = creditLengthM();
+            const float len = mPauseLapLenM + (at.odoM - mPending.odoM) * mRatio;
+            completeLap(EventType::Lap, at, ev, false, len < lap ? len : lap);
+        } else {
+            completeLap(EventType::Lap, at, ev, !hidden);
+        }
         mState = GateState::Out;
     } else if (mState == GateState::Armed) {
         mPending        = at;
@@ -1186,6 +1198,8 @@ void LapCounter::onForwardPass(const Reading& prev, const Reading& cur, float f,
             mPendingLenM    = lap > before ? lap - before : 0.0f;
             mHavePendingLen = true;
             mPausePass      = true;
+            mPauseLap       = true;
+            mPauseLapLenM   = mPendingLenM;
         }
     }
 }
@@ -1233,11 +1247,14 @@ void LapCounter::checkMissedLaps(uint32_t prevT, float prevOdo, Events& ev) noex
 // Laps
 // ---------------------------------------------------------------------------
 
-void LapCounter::completeLap(EventType type, const LapPoint& at, Events& ev, bool learnRatio) noexcept
+void LapCounter::completeLap(EventType type, const LapPoint& at, Events& ev, bool learnRatio,
+                             float lenM) noexcept
 {
-    // A held pass with a lane change after it: the length on the lanes run
-    // up to the pass.
-    const float len = (mHavePendingLen && &at == &mPending) ? mPendingLenM : creditLengthM();
+    // A held pass with a lane change after it, or made in a pause: the
+    // length kept for it.
+    const float len = lenM >= 0.0f                                ? lenM
+                    : (mHavePendingLen && &at == &mPending) ? mPendingLenM
+                                                            : creditLengthM();
     mHavePendingLen = false;
     // A lap credited short of what was shown of it (a pass in a pause, less
     // the walk) holds the total where it was until the next lap catches up.
@@ -1285,6 +1302,7 @@ void LapCounter::startLap(const LapPoint& at) noexcept
     mPending    = LapPoint();
     mHavePendingLen = false;
     mPausePass  = false;
+    mPauseLap   = false;
     mGapInLap   = false;
     mEstFloor   = 0.0f;
 }

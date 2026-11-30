@@ -166,6 +166,8 @@ void Tracker::clearRun() noexcept
     mOutliers   = 0;
     mNeedAnchor = false;
     mLastCounterTotal = 0.0f;
+    mLastCounterOdo   = 0.0f;
+    mLastCounterT     = 0;
     mRawValid   = false;
     mRawTotal   = 0.0f;
 
@@ -238,6 +240,7 @@ bool Tracker::start(uint32_t tMs, uint8_t lane, const LaneTable& table, const Tr
     mRunning   = true;
     mLane      = lane;
     mStartT    = tMs;
+    mLastCounterT = tMs;
     mLastT     = tMs;
     mLapStartT = tMs;
 
@@ -940,6 +943,10 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
     const float counterTotal = mCounter.totalDistanceM();
     const float counterStep  = counterTotal - mLastCounterTotal;
     mLastCounterTotal = counterTotal;
+    const float    odoStep = mCounter.odometerM() - mLastCounterOdo;
+    const uint32_t stepT   = mLastCounterT;
+    mLastCounterOdo = mCounter.odometerM();
+    mLastCounterT   = tMs;
 
     if (!mLine) {
         if (mSupplied) {
@@ -1055,13 +1062,21 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
         mNeedAnchor = false;
     } else if (mNeedAnchor) {
         mNeedAnchor = false;
-        // The runner ran on from the resume to this reading: the odometer's
-        // step, which counts the share of the interval after the resume, is
-        // credited, as in Run. No faster than maxSpeedMps since the resume.
-        if (mMode == Mode::Calibrated && counterStep > 0.0f) {
-            const int32_t sinceMs = msDiff(tMs, mResumeT);
-            const float   most    = mCfg.maxSpeedMps * 0.001f * static_cast<float>(sinceMs > 0 ? sinceMs : 0);
-            mLapMetres += counterStep < most ? counterStep : most;
+        // The runner ran on from the resume to this reading: the share of
+        // the odometer's step after the resume is credited, as in Run (the
+        // step leaves the pause out, but with no reading in the pause it
+        // holds the run up to the pause too, which pause() credited). Scaled
+        // to true metres, no faster than maxSpeedMps since the resume.
+        if (mMode == Mode::Calibrated && odoStep > 0.0f) {
+            const int32_t span     = msDiff(tMs, stepT);
+            const float   activeMs = static_cast<float>(span > 0 ? span : 0) * mPauses.activeShare(stepT, tMs);
+            const int32_t afterMs  = msDiff(tMs, msDiff(mResumeT, stepT) > 0 ? mResumeT : stepT);
+            if (activeMs > 0.0f && afterMs > 0) {
+                const float share = clampf(static_cast<float>(afterMs) / activeMs, 0.0f, 1.0f);
+                const float ran   = odoStep * mCounter.gpsRatio() * share;
+                const float most  = mCfg.maxSpeedMps * 0.001f * static_cast<float>(afterMs);
+                mLapMetres += ran < most ? ran : most;
+            }
         }
         anchor(nearest(rel, mUmax), tMs, 0.0f, ev, true);
         return;

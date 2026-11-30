@@ -436,6 +436,8 @@ private:
     uint8_t  mOutliers   = 0;
     bool     mNeedAnchor = false; ///< After a resume: restart without credit
     float    mLastCounterTotal = 0.0f;
+    float    mLastCounterOdo   = 0.0f; ///< Counting mode's odometer at the last line reading
+    uint32_t mLastCounterT     = 0;    ///< That reading's time
     bool     mRawValid   = false; ///< This reading has a raw calibrated total
     float    mRawTotal   = 0.0f;
 
