@@ -292,6 +292,8 @@ private:
     double   mSimS = 0.0, mNextSampleS = 0.0, mStartS = 0.0;
     bool     mStarted = false;
     bool     mPaused = false;
+    bool     mPassInPause   = false; // the line was passed in this pause
+    double   mPauseWalkFrac = 0.0;   // how far past it, as a fraction of the lane's lap
     double   mPausedAccumS = 0.0, mPauseStartS = 0.0;
     bool     mDropout = false;
 

@@ -463,7 +463,9 @@ void Generator::moveAlong(double ds, double v, double dt)
             }
             toGate = std::min(toGate, ds);
             const double tc = mSimS + toGate / v;
-            const double credit = mCreditBase + (1.0 - mSegFracStart) * laneLen;
+            // A pass made while paused credits what was run of the lap: the
+            // walk in the pause is not counted, as in Run.
+            const double credit = mCreditBase + ((mPaused ? mFrac : 1.0) - mSegFracStart) * laneLen;
             mOut.crossMs.push_back(msAt(tc));
             mOut.crossActiveMs.push_back(activeMsAt(tc));
             mOut.lapCreditM.push_back(credit);
@@ -474,11 +476,19 @@ void Generator::moveAlong(double ds, double v, double dt)
             mCreditBase   = 0.0;
             mSegFracStart = 0.0;
             mFrac         = mPaused ? 0.0 : (ds - toGate) / laneLen;
+            if (mPaused) {
+                // The walk on past the line is not run either: the next lap,
+                // measured from the line, starts that far in.
+                mPassInPause   = true;
+                mPauseWalkFrac = (ds - toGate) / laneLen;
+            }
             crossed = true;
         }
     }
     if (!crossed && !mPaused) {
         mFrac += ds / laneLen;
+    } else if (!crossed && mPassInPause) {
+        mPauseWalkFrac += ds / laneLen;
     }
     if (!mPaused && mStarted) {
         mPhysPos += ds;
@@ -700,6 +710,12 @@ void Generator::resume()
     addCommand(CmdKind::Resume, 0);
     mPausedAccumS += mSimS - mPauseStartS;
     mPaused = false;
+    if (mPassInPause) {
+        mFrac          = mPauseWalkFrac;
+        mSegFracStart  = mPauseWalkFrac;
+        mPassInPause   = false;
+        mPauseWalkFrac = 0.0;
+    }
 }
 
 void Generator::leaveTrack(float outM, float speedMps, double aheadM)

@@ -547,8 +547,10 @@ TEST(LapCounter, WalkingAcrossTheGateWhilePaused)
 {
     for (uint32_t seed : kSeeds) {
         // Pause 8 m before the line, walk 16 m over it, resume on the far
-        // side. That pass is a real lap, but it cannot count while paused: it
-        // is credited later as a missed lap, timed at the pause.
+        // side. The pass cannot count while paused: it is credited later as
+        // a missed lap, timed in the pause. As in Run, the 16 m walked in the
+        // pause is not counted: the lap is what was run of it, less the walk
+        // past the line, which the next lap (measured from the line) holds.
         Generator g(TraceGen::Track(), noisy(3.0f), seed);
         g.begin(0.1f, 1);
         g.run(2 * 400.0 - 8.0, runner());
@@ -577,8 +579,14 @@ TEST(LapCounter, WalkingAcrossTheGateWhilePaused)
         }
         EXPECT_GE(Oval::msDiff(r.events[1].tMs, pauseT), 0) << "seed " << seed;
         EXPECT_LE(Oval::msDiff(r.events[1].tMs, resumeT), -3000) << "seed " << seed;
-        EXPECT_NEAR(r.events.back().totalM, 2000.0f, 0.01f);
-        for (size_t k = 2; k < 5; ++k) {
+        // What was run of the lap is counting mode's estimate, from GPS
+        // distance: within its part-lap error.
+        double want = 0.0;
+        for (double c : tr.lapCreditM) {
+            want += c;
+        }
+        EXPECT_NEAR(want, 2000.0 - 16.0, 0.01) << "the truth leaves the walk out";
+        EXPECT_NEAR(r.events.back().totalM, want, 12.0) << "seed " << seed;        for (size_t k = 2; k < 5; ++k) {
             EXPECT_EQ(r.events[k].type, LapCounter::EventType::Lap);
         }
     }
@@ -661,7 +669,8 @@ TEST(LapCounter, StalePrimedStartPointIsReplaced)
 TEST(LapCounter, FinishCreditsAPassStillPending)
 {
     // The last lap ends with the runner pausing just before the line and
-    // walking over it, then pressing Stop: that lap is credited at Stop.
+    // walking over it, then pressing Stop: that lap is credited at Stop,
+    // with what was run of it (counting mode's estimate), not the walk.
     Generator g(TraceGen::Track(), noisy(2.0f), 62);
     g.begin(0.1f, 1);
     g.run(3 * 400.0 - 8.0, runner());
@@ -690,7 +699,7 @@ TEST(LapCounter, FinishCreditsAPassStillPending)
     ASSERT_EQ(ev.count, 1);
     EXPECT_EQ(ev.items[0].type, LapCounter::EventType::MissedLap);
     EXPECT_EQ(ev.items[0].lapNumber, 3);
-    EXPECT_NEAR(ev.items[0].totalM, 1200.0f, 0.01f);
+    EXPECT_NEAR(ev.items[0].totalM, 1200.0f - 8.0f, 12.0f);
     EXPECT_LT(std::abs(Oval::msDiff(ev.items[0].tMs, tr.crossMs[2])), 4000);
     EXPECT_EQ(c.finish().count, 0); // only once
     total.check(c.totalDistanceM());

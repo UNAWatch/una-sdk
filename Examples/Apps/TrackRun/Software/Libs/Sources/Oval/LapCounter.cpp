@@ -180,6 +180,7 @@ void LapCounter::clearRun() noexcept
     mOneLap     = LapPoint();
     mPending    = LapPoint();
     mHavePendingLen = false;
+    mPausePass  = false;
     mGapInLap   = false;
 
     mCreditedM  = 0.0;
@@ -387,6 +388,7 @@ void LapCounter::pause(uint32_t tMs) noexcept
     mPaused      = true;
     mPauseStartT = tMs;
     mPauses.pause(tMs);
+    mPausePrev   = mPrev; // the last reading run: where a pass in the pause starts its walk
 }
 
 void LapCounter::resume(uint32_t tMs) noexcept
@@ -519,6 +521,18 @@ LapCounter::Events LapCounter::update(const Sample& s) noexcept
             updateGateDirection(cur);
         } else if (mPrev.valid) {
             checkCrossings(mPrev, cur, ev);
+        }
+        if (mPausePass && !mPaused && mState == GateState::Passed) {
+            // The first reading back after a pass made in the pause: how far
+            // past the line the runner walked, along the gate direction, less
+            // the GPS distance run since the resume (the odometer stood still
+            // in the pause, so that is all it moved since the pass).
+            const float past = dot(cur.p - mCentre, mDir) - (cur.odoM - mPending.odoM) * mRatio;
+            const float off  = past < mCfg.passRadiusM ? past : mCfg.passRadiusM;
+            if (off > 0.0f) {
+                mPendingLenM = mPendingLenM > off ? mPendingLenM - off : 0.0f;
+            }
+            mPausePass = false;
         }
         mPrev = cur;
     }
@@ -1156,6 +1170,23 @@ void LapCounter::onForwardPass(const Reading& prev, const Reading& cur, float f,
         mPending        = at;
         mHavePendingLen = false;
         mState   = GateState::Passed;
+        if (inPause && mHaveBaseline) {
+            // Over the line while paused: as in Run, the way walked in the
+            // pause does not count. The lap is a lap less the walk up to the
+            // line: how far short of it the last reading run was, along the
+            // gate direction, less the GPS distance run from there to the
+            // pause. The next lap is measured from the line, so the walk past
+            // it comes off this one at the resume.
+            float before = 0.0f;
+            if (mPausePrev.valid && !mPausePrev.paused) {
+                before = -dot(mPausePrev.p - mCentre, mDir) - (at.odoM - mPausePrev.odoM) * mRatio;
+                before = clampf(before, 0.0f, mCfg.passRadiusM);
+            }
+            const float lap = creditLengthM();
+            mPendingLenM    = lap > before ? lap - before : 0.0f;
+            mHavePendingLen = true;
+            mPausePass      = true;
+        }
     }
 }
 
@@ -1208,6 +1239,9 @@ void LapCounter::completeLap(EventType type, const LapPoint& at, Events& ev, boo
     // up to the pass.
     const float len = (mHavePendingLen && &at == &mPending) ? mPendingLenM : creditLengthM();
     mHavePendingLen = false;
+    // A lap credited short of what was shown of it (a pass in a pause, less
+    // the walk) holds the total where it was until the next lap catches up.
+    const float shown = totalDistanceM();
 
     // Only a lap ending on a real crossing teaches the GPS ratio.
     if (type == EventType::Lap && learnRatio) {
@@ -1234,6 +1268,10 @@ void LapCounter::completeLap(EventType type, const LapPoint& at, Events& ev, boo
         e.totalM        = static_cast<float>(mCreditedM);
     }
     startLap(at);
+    const float held = shown - static_cast<float>(mCreditedM);
+    if (held > estimateAt(mOdoM)) {
+        mEstFloor = held;
+    }
 }
 
 void LapCounter::startLap(const LapPoint& at) noexcept
@@ -1246,6 +1284,7 @@ void LapCounter::startLap(const LapPoint& at) noexcept
     mOneLap     = LapPoint();
     mPending    = LapPoint();
     mHavePendingLen = false;
+    mPausePass  = false;
     mGapInLap   = false;
     mEstFloor   = 0.0f;
 }

@@ -734,6 +734,36 @@ TEST(Tracker, PauseMidLapKeepsTheLapExact)
     }
 }
 
+TEST(Tracker, WalkingOverTheLineWhilePausedIsNotCounted)
+{
+    TraceGen::Track track;
+    const Oval::TrackModel stored = Replay::truthModel(track);
+    for (uint32_t seed : kSeeds) {
+        // Pause 8 m before the line, walk 16 m over it, resume on the far
+        // side: as in Run, the walk is not counted.
+        Generator g(track, noisy(3.0f), seed);
+        g.begin(0.0f, 1);
+        g.run(2 * 400.0 - 8.0, runner());
+        g.pause();
+        g.run(16.0, steady(1.2f));
+        g.resume();
+        g.run(2 * 400.0 - 8.0, runner());
+        g.run(kTailM, runner());
+        const Trace tr = g.finish();
+        ASSERT_EQ(tr.lapCreditM.size(), 4u);
+        double want = 0.0;
+        for (double c : tr.lapCreditM) {
+            want += c;
+        }
+        ASSERT_NEAR(want, 4 * 400.0 - 16.0, 0.01) << "the truth leaves the walk out";
+        const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &stored);
+        EXPECT_EQ(r.decreases, 0u) << "seed " << seed;
+        ASSERT_EQ(r.laps.size(), 4u) << "seed " << seed;
+        // The readings either side of the pause carry 3 m of GPS noise.
+        EXPECT_NEAR(r.laps.back().totalM, want, 10.0) << "seed " << seed;
+    }
+}
+
 TEST(Tracker, RejectsInvalidLanesAndIdlesBeforeStart)
 {
     Tracker t;

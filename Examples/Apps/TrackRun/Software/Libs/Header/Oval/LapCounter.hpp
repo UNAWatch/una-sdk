@@ -277,6 +277,8 @@ private:
     PauseLog mPauses;                 ///< Every recent pause, for spans that hold more than one
     bool     mHavePendingLen = false; ///< The held pass's lap length, kept at a lane change after it
     float    mPendingLenM    = 0.0f;
+    bool     mPausePass      = false; ///< The held pass was in a pause: the walk past the line comes off at the resume
+    Reading  mPausePrev;              ///< The last good reading at the pause
     uint32_t mPauseStartT    = 0;
     uint32_t mPausedTotalMs  = 0; ///< Completed pauses only
     uint32_t mLastPauseT     = 0; ///< Start of the last completed pause
