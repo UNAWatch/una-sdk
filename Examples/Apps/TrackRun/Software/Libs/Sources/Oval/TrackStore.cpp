@@ -608,7 +608,7 @@ uint8_t TrackStore::newNumber(uint16_t keep, uint8_t skip) const noexcept
     return 0;
 }
 
-void TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
+bool TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
                           Applied* out, uint16_t used) noexcept
 {
     // The stored tracks the run used are kept. Each outcome refers to its
@@ -626,9 +626,21 @@ void TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedN
         return (num >= 1 && num <= kMaxTracks && (present & (1u << (num - 1))) != 0) ? num : 0;
     };
     uint16_t keep = static_cast<uint16_t>(used & present);
+    uint16_t withOutcome = 0;
     for (uint8_t i = 0; i < n; ++i) {
         if (supplied(i) != 0) {
-            keep = static_cast<uint16_t>(keep | (1u << (supplied(i) - 1)));
+            keep        = static_cast<uint16_t>(keep | (1u << (supplied(i) - 1)));
+            withOutcome = static_cast<uint16_t>(withOutcome | (1u << (supplied(i) - 1)));
+        }
+    }
+    // A track the run used with no outcome here (its visit not among those
+    // kept) is touched like an outcome's, first: its use counts in the
+    // dates a later new track is placed by.
+    bool touched = false;
+    for (uint8_t num = 1; num <= kMaxTracks; ++num) {
+        const uint16_t bit = static_cast<uint16_t>(1u << (num - 1));
+        if ((used & present & bit) != 0 && (withOutcome & bit) == 0) {
+            touched = touch(num, nowS) || touched;
         }
     }
     for (int pass = 0; pass < 2; ++pass) {
@@ -644,6 +656,7 @@ void TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedN
             }
         }
     }
+    return touched;
 }
 
 TrackStore::Applied TrackStore::apply(const StoreOutcome& o, uint8_t suppliedNumber, uint32_t nowS,

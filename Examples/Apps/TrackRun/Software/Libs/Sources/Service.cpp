@@ -2428,7 +2428,6 @@ void Service::finishStore()
     if (nowS == 0) {
         LOG_WARNING("Watch clock not set: track dates saved as 0\n");
     }
-    bool changed = false;
     const Oval::TrackStore    before = mStore;
     Oval::StoreOutcome        outcomes[Oval::Session::kMaxVisited];
     uint8_t                   numbers[Oval::Session::kMaxVisited] = {};
@@ -2437,7 +2436,8 @@ void Service::finishStore()
     for (uint8_t i = 0; i < visits; ++i) {
         outcomes[i] = s.storeOutcome(i, numbers[i]);
     }
-    mStore.applyRun(outcomes, numbers, visits, nowS, applied, s.usedStoredTracks());
+    // A track used with no outcome here is touched too: saved for that.
+    bool changed = mStore.applyRun(outcomes, numbers, visits, nowS, applied, s.usedStoredTracks());
     for (uint8_t i = 0; i < visits; ++i) {
         const Oval::TrackStore::Applied& ap = applied[i];
         LOG_INFO("Track visit %u: outcome %u for track %u -> track %u%s%s, lane %u\n", i,
