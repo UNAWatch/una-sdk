@@ -132,6 +132,23 @@ inline double worstAbs(const std::vector<double>& v)
     return w;
 }
 
+// Track Run's error and Run's over readings a to b, against trueM, the
+// distance that should be counted there: the change in the Tracker's
+// distance less trueM, and the change in the odometer (Run's distance, the
+// kernel's GPS distance as it comes) less trueM.
+struct StretchErrors {
+    double track = 0.0;
+    double run   = 0.0;
+};
+
+inline StretchErrors stretchErrors(const Replay::TrackerResult& r, size_t a, size_t b, double trueM)
+{
+    StretchErrors e;
+    e.track = static_cast<double>(r.total[b]) - r.total[a] - trueM;
+    e.run   = static_cast<double>(r.odo[b]) - r.odo[a] - trueM;
+    return e;
+}
+
 // The p-th percentile (0 to 1) of a set of values, nearest rank.
 inline double percentile(std::vector<double> v, double p)
 {

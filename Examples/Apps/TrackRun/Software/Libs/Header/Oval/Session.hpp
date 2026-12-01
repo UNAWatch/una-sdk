@@ -198,16 +198,20 @@ public:
 
 private:
     /** A recent point: decimetres in the Session's frame, its time, the GPS
-     *  distance since the previous point in decimetres and HDOP in
-     *  twentieths (0: none). The time is whole: points are added only while
-     *  moving, so two neighbours can be hours apart. */
+     *  distance since the previous point in decimetres, HDOP in twentieths
+     *  (0: none), and the readings left out since the previous point that
+     *  were not good (kLeftPoor, kLeftNoFix). The time is whole: points are
+     *  added only while moving, so two neighbours can be hours apart. */
     struct RingPoint {
         int16_t  x;
         int16_t  y;
         uint32_t tMs;
         uint16_t dOdo10;
         uint8_t  hdop20;
+        uint8_t  left;
     };
+    static constexpr uint8_t kLeftPoor  = 1; ///< A reading with a fix, not good
+    static constexpr uint8_t kLeftNoFix = 2; ///< A reading with no fix
 
     struct Visited {
         bool         used   = false;
@@ -259,6 +263,8 @@ private:
     float    odoAt(uint32_t seq) const noexcept;
     float    odoAtTime(uint32_t tMs) const noexcept;
     Sample   sampleAt(uint32_t seq, float odo, float gpsNow) const noexcept;
+    /** Gives the Tracker the readings left out before the next it replays. */
+    void     replayLeft(uint8_t left) noexcept;
 
     /** Starts the Tracker at ring point seq (or at entry, then from ring
      *  point seq = entry->next) and replays to the newest point; then the
@@ -412,6 +418,7 @@ private:
     uint16_t  mRingCount = 0;
     uint32_t  mRingT     = 0;    ///< Exact time of the newest point
     float     mRingOdo   = 0.0f; ///< Odometer at the newest point, as the ring holds it
+    uint8_t   mRingLeft  = 0;    ///< Readings not good since the newest point (RingPoint::left)
 };
 
 } // namespace Oval
