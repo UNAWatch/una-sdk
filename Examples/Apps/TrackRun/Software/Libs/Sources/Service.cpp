@@ -2388,7 +2388,7 @@ void Service::updateOnTrack()
     // every track is kept.
     {
         const Oval::Session& ses  = mTrackSrc.session();
-        uint16_t             keep = 0;
+        uint16_t             keep = ses.usedStoredTracks();
         for (uint8_t i = 0; i < ses.visitedCount(); ++i) {
             uint8_t n = 0;
             ses.storeOutcome(i, n);
@@ -2437,7 +2437,7 @@ void Service::finishStore()
     for (uint8_t i = 0; i < visits; ++i) {
         outcomes[i] = s.storeOutcome(i, numbers[i]);
     }
-    mStore.applyRun(outcomes, numbers, visits, nowS, applied);
+    mStore.applyRun(outcomes, numbers, visits, nowS, applied, s.usedStoredTracks());
     for (uint8_t i = 0; i < visits; ++i) {
         const Oval::TrackStore::Applied& ap = applied[i];
         LOG_INFO("Track visit %u: outcome %u for track %u -> track %u%s%s, lane %u\n", i,

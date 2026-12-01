@@ -765,6 +765,45 @@ TEST(Session, OneWildFixFarAwayChangesNothing)
     EXPECT_NEAR(wild.finalTotal, clean.finalTotal, 30.0f);
 }
 
+TEST(Session, WildFixesScatteredFarAwayDoNotMoveTheFrame)
+{
+    // As above, with three wild fixes in a row, 5 km out to the north, the
+    // east and the south: far from the frame's origin, but not where each
+    // other are, so not a runner who got there. The frame stays where it
+    // was (moved, every ring point would be pulled out to the edge of the
+    // frame, decimetres in an int16), and the run goes on as without them.
+    const uint32_t seed = 2u;
+    std::mt19937 rng(PortableRandom::seeded(seed));
+    const TraceGen::Track tk = randomTrack(rng);
+    TraceGen::Trace tr = roadTrackRoadSession(seed, tk, OvalTest::noisy(2.5f), 1);
+    Oval::TrackStore store;
+    storeTrack(store, tk, 2.0, -1.5);
+    // Where the frame's origin is at the end.
+    auto run = [&](const TraceGen::Trace& t, double& lat, double& lon) {
+        return Replay::runSession(t, Oval::LaneTable::outdoor(), Oval::Config(), &store,
+                                  [&](size_t, Session& ss) {
+                                      lat = ss.frame().originLat();
+                                      lon = ss.frame().originLon();
+                                  });
+    };
+    double cLat = 0.0, cLon = 0.0, wLat = 0.0, wLon = 0.0;
+    const Replay::SessionResult clean = run(tr, cLat, cLon);
+    ASSERT_FALSE(tr.visits.empty());
+    ASSERT_EQ(clean.joins.size(), 1u);
+    const size_t k = tr.visits[0].joinSample > 20 ? tr.visits[0].joinSample - 20 : tr.startIndex + 1;
+    tr.samples[k].lat += 0.045;     // about 5 km north
+    tr.samples[k + 1].lon += 0.072; // about 5 km east
+    tr.samples[k + 2].lat -= 0.045; // about 5 km south
+    const Replay::SessionResult wild = run(tr, wLat, wLon);
+    EXPECT_EQ(wLat, cLat) << "the frame moved";
+    EXPECT_EQ(wLon, cLon) << "the frame moved";
+    EXPECT_EQ(wild.joins.size(), clean.joins.size());
+    EXPECT_EQ(wild.changes.size(), clean.changes.size());
+    EXPECT_EQ(wild.decreases, 0u);
+    EXPECT_NEAR(wild.finalTrack, clean.finalTrack, 10.0f);
+    EXPECT_NEAR(wild.finalTotal, clean.finalTotal, 30.0f);
+}
+
 TEST(Session, APauseOffTheTrackKeepsTheVisit)
 {
     // Paused mid-lap, the runner walks 60 m off to a tap, stands, walks back

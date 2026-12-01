@@ -311,7 +311,8 @@ uint8_t Model::currentLane() const
 
 void Model::requestTrackList()
 {
-    mTracks.received = false;
+    // The list held stays shown until the reply replaces it (a reply the
+    // service could not send leaves it as it was).
     SDK::send_msg<CustomMessage::TrackListReq>(mKernel);
 }
 

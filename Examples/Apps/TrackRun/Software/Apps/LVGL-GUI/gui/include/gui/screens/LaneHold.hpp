@@ -36,6 +36,8 @@ public:
     /// A screen's key codes: the R2 press and release are read, the rest ignored.
     void onKey(uint8_t code);
     void stop();
+    /// R2 held, the picker not yet opened.
+    bool pending() const { return mTimer != nullptr; }
 
 private:
     static void fireCb(lv_timer_t* t);

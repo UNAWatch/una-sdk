@@ -22,6 +22,8 @@ class TrackNoticeScreen : public Screen
 {
 public:
     static constexpr uint32_t kDismissMs = 4000;
+    /// A hold of Lap under way at kDismissMs: looked at again after this.
+    static constexpr uint32_t kHoldCheckMs = 100;
 
     explicit TrackNoticeScreen(Model& model);
     ~TrackNoticeScreen() override;

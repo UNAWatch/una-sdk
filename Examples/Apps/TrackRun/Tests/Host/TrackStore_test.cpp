@@ -201,8 +201,15 @@ TEST(TrackStore, EleventhTrackReplacesTheLeastRecentlyUsed)
     ASSERT_NE(n, nullptr);
     EXPECT_EQ(n->number, 4);
 
-    // Next: Track 5 (equal last use goes to the earliest saved).
-    EXPECT_EQ(st.saveNew(modelEast(30000.0), FitQuality(), 6001u).replaced, 5);
+    // Equal last use goes to the earliest saved: Track 4 (saved at 6000) and
+    // Track 5 (saved at 1004) both last used at 6000, every other later.
+    // Track 5 goes, though Track 4 comes first by number.
+    for (uint8_t num : {1, 2, 3, 6, 7, 8, 9, 10}) {
+        st.touch(num, 7000u);
+    }
+    st.touch(5, 6000u);
+    ASSERT_EQ(st.find(4)->lastUsedS, st.find(5)->lastUsedS);
+    EXPECT_EQ(st.saveNew(modelEast(30000.0), FitQuality(), 8000u).replaced, 5);
 }
 
 TEST(TrackStore, NewNumberIsTheNumberANewTrackWillTake)
@@ -270,6 +277,32 @@ TEST(TrackStore, ARunsNewTrackDoesNotTakeTheTrackItUsed)
     EXPECT_EQ(one->number, 1);
 }
 
+TEST(TrackStore, ARunsNewTrackDoesNotTakeATrackItUsedWithNoOutcomeLeft)
+{
+    // A full store. The run used Track 1 (the least recently used) and
+    // Track 5, then found a new track; the Session kept no outcome for the
+    // visit to Track 1 (it holds kMaxVisited), but says the run used it. The
+    // new track takes Track 2's place, not Track 1's.
+    TrackStore st;
+    for (int i = 0; i < 10; ++i) {
+        st.saveNew(modelEast(1000.0 * i), FitQuality(), 1000u + i);
+    }
+    StoreOutcome o[2];
+    o[0].kind  = StoreOutcome::Kind::Unchanged;
+    o[1].kind  = StoreOutcome::Kind::New;
+    o[1].model = modelEast(20000.0);
+    const uint8_t  numbers[2] = {5, 0};
+    const uint16_t used       = (1u << 0) | (1u << 4); // Tracks 1 and 5
+    TrackStore::Applied a[2];
+    st.applyRun(o, numbers, 2, 6000u, a, used);
+    EXPECT_EQ(a[1].kind, StoreOutcome::Kind::New);
+    EXPECT_EQ(a[1].replaced, 2);
+    ASSERT_NE(st.find(1), nullptr);
+    EXPECT_EQ(st.findNear(modelEast(0.0).centreLat(), modelEast(0.0).centreLon())->number, 1)
+        << "the track the run used is still there";
+    EXPECT_EQ(st.newNumber(used, 0), 3) << "the preview keeps it too";
+}
+
 TEST(TrackStore, ARunsNewTrackDoesNotTakeTheTrackItUsedWithTheClockNotSet)
 {
     // As above, with the watch clock not set: every date is 0, Track 1 is
@@ -325,6 +358,21 @@ TEST(TrackStore, FindNearAtTheEdgeAndWithTwoTracksClose)
     EXPECT_EQ(st.findNear(lat, lon)->number, 2);
     offsetLatLon(200.0, 0.0, lat, lon);
     EXPECT_EQ(st.findNear(lat, lon)->number, 2);
+}
+
+TEST(TrackStore, FindNearTakesTheCallersRadius)
+{
+    // A radius given to findNear() is used instead of the store's own,
+    // narrower or wider (a Session with its own storeNearM).
+    TrackStore st;
+    st.saveNew(modelEast(0.0), FitQuality(), 1u);
+    double lat = 0.0, lon = 0.0;
+    offsetLatLon(100.0, 0.0, lat, lon);
+    EXPECT_NE(st.findNear(lat, lon), nullptr) << "100 m, the store's 150 m";
+    EXPECT_EQ(st.findNear(lat, lon, nullptr, 0, 50.0f), nullptr) << "100 m, a 50 m radius";
+    offsetLatLon(200.0, 0.0, lat, lon);
+    EXPECT_EQ(st.findNear(lat, lon), nullptr) << "200 m, the store's 150 m";
+    EXPECT_NE(st.findNear(lat, lon, nullptr, 0, 250.0f), nullptr) << "200 m, a 250 m radius";
 }
 
 TEST(TrackStore, BlendIsWeightedByVisits)
@@ -583,6 +631,17 @@ TEST(TrackStore, GarbledEmptyAndGarbageFiles)
     rep = back.load(noHeader.data(), noHeader.size());
     EXPECT_FALSE(rep.headerOk);
     EXPECT_EQ(rep.loaded, 10);
+
+    // A header with no count (the writer always gives one) is not a whole
+    // file, so a backup is not passed over for it; count=0 is.
+    const std::string noCount = "trackrun-tracks v=1\n";
+    rep = back.load(noCount.data(), noCount.size());
+    EXPECT_FALSE(rep.headerOk);
+    EXPECT_EQ(rep.version, 1);
+    const std::string zero = "trackrun-tracks v=1 count=0\n";
+    rep = back.load(zero.data(), zero.size());
+    EXPECT_TRUE(rep.headerOk);
+    EXPECT_EQ(rep.expected, 0);
 }
 
 TEST(TrackStore, LaterVersionLoadsWhatItCan)

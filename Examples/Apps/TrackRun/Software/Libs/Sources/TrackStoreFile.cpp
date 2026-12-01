@@ -90,22 +90,11 @@ Oval::TrackStore::LoadReport TrackStoreFile::load(Oval::TrackStore& store, const
     if (which == 0 && !mNewer) {
         // tracks.txt is whole, but a tracks.tmp beside it (a save cut off
         // before tracks.txt moved) may be a newer version's: saving would
-        // write over it, so it counts as the file.
+        // write over it, so its header counts as the file's. Only its header
+        // is read: the store keeps tracks.txt's tracks.
         size_t tmpLen = 0;
         if (readAll(kTmpPath, tmpLen) && tmpLen > 0) {
-            const Oval::TrackStore::LoadReport tmpRep = store.load(mBuf, tmpLen);
-            mNewer = tmpRep.newerVersion;
-            if (readAll(kPath, len)) {
-                rep = store.load(mBuf, len); // tracks.txt's tracks, as chosen
-            } else {
-                // tracks.txt cannot be read again: the store holds
-                // tracks.tmp's, and says so; tracks.txt is not saved over.
-                rep    = tmpRep;
-                from   = kTmpPath;
-                len    = tmpLen;
-                which  = 1;
-                unread = kPath;
-            }
+            mNewer = Oval::TrackStore::readHeaderOnly(mBuf, tmpLen).newerVersion;
         }
     }
     mMainUnread = unread != nullptr;

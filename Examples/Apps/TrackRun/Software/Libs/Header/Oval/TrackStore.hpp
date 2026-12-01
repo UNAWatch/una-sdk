@@ -125,8 +125,10 @@ public:
 
     /** The stored track whose centre is nearest, if within storeNearM.
      *  distM, if given, gets its distance. skip, if not 0, is a track number
-     *  left out (the next nearest after a wrong pick). */
-    const TrackRecord* findNear(double lat, double lon, float* distM = nullptr, uint8_t skip = 0) const noexcept;
+     *  left out (the next nearest after a wrong pick). nearM, if not
+     *  negative, is the radius instead of storeNearM (the Session's own). */
+    const TrackRecord* findNear(double lat, double lon, float* distM = nullptr, uint8_t skip = 0,
+                                float nearM = -1.0f) const noexcept;
 
     /** Adds a track (the model must have its latitude and longitude). When
      *  the store is full, the least recently used track is replaced, other
@@ -163,9 +165,11 @@ public:
      *  i: the visits to stored tracks first, so a track used in the run is
      *  touched before a new one takes the least recently used place, and a
      *  new one never takes the place of a track the run used (with the
-     *  clock not set every date is 0, so that is not the dates alone). */
+     *  clock not set every date is 0, so that is not the dates alone).
+     *  used: the stored tracks the run used (bit number - 1), with or
+     *  without an outcome here, kept as well. */
     void applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
-                  Applied* out) noexcept;
+                  Applied* out, uint16_t used = 0) noexcept;
 
     /** Writes the store as text. Returns its length, or 0 if cap is too
      *  small (kMaxSerialisedBytes is always enough). Not NUL-terminated. */
@@ -174,6 +178,10 @@ public:
     /** Replaces the store with what a text holds. Damaged lines are dropped
      *  and counted; never fails. */
     LoadReport load(const char* text, size_t len) noexcept;
+
+    /** What a text's header line says (headerOk, version, newerVersion,
+     *  expected), as load() reads it; the store is not touched. */
+    static LoadReport readHeaderOnly(const char* text, size_t len) noexcept;
 
 private:
     TrackRecord* slot(uint8_t number) noexcept;

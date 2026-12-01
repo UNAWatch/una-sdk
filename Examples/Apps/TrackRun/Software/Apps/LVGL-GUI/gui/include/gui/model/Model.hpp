@@ -177,7 +177,7 @@ public:
         uint8_t                              count     = 0;
         int32_t                              tzOffsetS = 0;
         CustomMessage::TrackList::Entry      tracks[CustomMessage::TrackList::kMax] {};
-        bool                                 received  = false;
+        bool                                 received  = false; ///< A list has come (the latest is held)
     };
     const Tracks& getTracks() const { return mTracks; }
     void requestTrackList();

@@ -1879,6 +1879,33 @@ struct OdoFeed {
 
 } // namespace
 
+TEST(Odometer, AReadingThatOnlyStartsTheDistanceKeepsThePositionStep)
+{
+    // Two good fixes 10 m apart, two seconds apart, with no kernel distance:
+    // the step between them is the positions'. A reading between them that
+    // is not good but brings the kernel distance's first value counts
+    // nothing itself, so the step from the first fix still counts at the
+    // second.
+    Oval::Odometer odo;
+    Oval::PauseLog pauses;
+    const float    maxMps = Oval::Config().maxSpeedMps;
+    Oval::Sample   s;
+    s.tMs      = 1000000u;
+    s.fix      = true;
+    s.hdop     = 1.0f;
+    s.gpsDistM = std::numeric_limits<float>::quiet_NaN();
+    odo.add(s, true, Oval::Vec2{0.0f, 0.0f}, pauses, false, maxMps);
+    s.tMs += 1000u;
+    s.fix      = false;
+    s.gpsDistM = 500.0f; // the kernel's distance, first seen
+    odo.add(s, false, Oval::Vec2(), pauses, false, maxMps);
+    s.tMs += 1000u;
+    s.fix      = true;
+    s.gpsDistM = std::numeric_limits<float>::quiet_NaN();
+    odo.add(s, true, Oval::Vec2{10.0f, 0.0f}, pauses, false, maxMps);
+    EXPECT_NEAR(odo.metres(), 10.0, 0.01);
+}
+
 TEST(Odometer, AFixWithNoMoveDatesTheNextStep)
 {
     // The runner runs, stands 20 s with a fix (the distance does not move),

@@ -92,5 +92,12 @@ void TrackNoticeScreen::dismissCb(lv_timer_t* t)
 {
     auto* self     = static_cast<TrackNoticeScreen*>(lv_timer_get_user_data(t));
     self->mDismiss = nullptr;   // one-shot: LVGL deletes the timer after this call
+    if (self->mLaneHold.pending()) {
+        // A hold of Lap under way: the notice waits for it (the picker opens
+        // from here), and goes once it is let go of early.
+        self->mDismiss = lv_timer_create(&TrackNoticeScreen::dismissCb, kHoldCheckMs, self);
+        lv_timer_set_repeat_count(self->mDismiss, 1);
+        return;
+    }
     ScreenManager::instance().goTo(ScreenId::Track);
 }

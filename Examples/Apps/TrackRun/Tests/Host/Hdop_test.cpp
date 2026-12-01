@@ -566,6 +566,12 @@ TEST(Hdop, PoorSpellsOnAStraightAndABend)
     std::printf("[ spells   ] %zu Tracker runs (HDOP 3 to 5 for 20 to 60 s): %zu of %zu spell readings over "
                 "HDOP 4 dropped\n",
                 runs, dropped, spellReadings);
+    // The spells test what they say only if about half their readings are
+    // over maxHdop (44 to 48% over the four seed sets).
+    ASSERT_GT(spellReadings, 0u);
+    const double droppedFrac = static_cast<double>(dropped) / static_cast<double>(spellReadings);
+    EXPECT_GT(droppedFrac, 0.35) << "too few spell readings over maxHdop";
+    EXPECT_LT(droppedFrac, 0.65) << "too many spell readings over maxHdop";
     printStats("over a spell, Track Run error (m)", spellTrackErr);
     printStats("over a spell, Run error (m)", spellRunErr);
     printStats("|error| on the line, away from spells", away);

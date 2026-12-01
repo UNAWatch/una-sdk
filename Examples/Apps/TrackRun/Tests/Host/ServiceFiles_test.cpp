@@ -337,7 +337,16 @@ public:
         return InMemoryFileSystem::rename(oldPath, newPath);
     }
 
+    bool remove(const char* path) override
+    {
+        if (path != nullptr && failRemoves.count(canonicalPath(path)) != 0) {
+            return false;
+        }
+        return InMemoryFileSystem::remove(path);
+    }
+
     std::set<std::string>      failRenamesFrom; ///< canonicalPath()
+    std::set<std::string>      failRemoves;     ///< canonicalPath()
     std::set<std::string>      failReads;       ///< canonicalPath()
     std::map<std::string, int> failReadsFrom;   ///< canonicalPath(): the first read (1 on) that fails
     std::map<std::string, int> reads;           ///< canonicalPath(): reads so far
@@ -534,39 +543,38 @@ TEST(ServiceTracksFile, ABestFileThatReadsOnceButNotAgainIsNotSavedOver)
     }
 }
 
-TEST(ServiceTracksFile, AWholeTracksTxtThatCannotBeReadAgainIsNotSavedOver)
+TEST(ServiceTracksFile, ATracksTmpBesideAWholeTracksTxtIsReadForItsHeaderOnly)
 {
-    // tracks.txt is whole, and a tracks.tmp beside it is read to see whose
-    // it is; reading tracks.txt again then fails. The store holds tracks.tmp's
-    // tracks and says so, and tracks.txt is left as it is: neither moved
-    // over nor saved over, and the log names it.
-    FaultyKernel k;
-    k.fileSystem.seedFile(TrackStoreFile::kPath, serialised(storeWith(2)));
-    k.fileSystem.seedFile(TrackStoreFile::kTmpPath, serialised(storeWith(3)));
-    k.fileSystem.failReadsFrom[k.path(TrackStoreFile::kPath)] = 2;
-    TrackStoreFile   file(k.kernel);
-    Oval::TrackStore st;
-    const char*      from = nullptr;
-    EXPECT_EQ(file.load(st, &from).loaded, 3u);
-    EXPECT_STREQ(from, TrackStoreFile::kTmpPath);
-    EXPECT_EQ(st.count(), 3u);
-    EXPECT_EQ(k.fileSystem.reads[k.path(TrackStoreFile::kPath)], 2) << "read once, then failed";
-    EXPECT_NE(k.logger.text.find("Stored tracks from [tracks.tmp]: [tracks.txt] could not be read"),
-              std::string::npos)
-        << k.logger.text;
-    // The load's log gives tracks.tmp's length, the file the tracks came from.
-    char loaded[64];
-    std::snprintf(loaded, sizeof loaded, "Stored tracks [tracks.tmp]: %u bytes,",
-                  static_cast<unsigned>(serialised(storeWith(3)).size()));
-    EXPECT_NE(k.logger.text.find(loaded), std::string::npos) << k.logger.text;
-    EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kPath), serialised(storeWith(2))) << "left as it is";
-    EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kTmpPath), serialised(storeWith(3))) << "not moved over it";
-    k.logger.text.clear();
-    EXPECT_EQ(file.save(storeWith(4)), TrackStoreFile::SaveResult::Failed);
-    EXPECT_NE(k.logger.text.find("[tracks.txt] could not be read at the start"), std::string::npos)
-        << k.logger.text;
-    EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kPath), serialised(storeWith(2))) << "not saved over";
-    EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kTmpPath), serialised(storeWith(3)));
+    // tracks.txt is whole, and a tracks.tmp beside it (a save cut off before
+    // it moved in) is read to see whose it is: only its header counts. The
+    // store keeps tracks.txt's tracks, tracks.txt is read once (a second
+    // read failing changes nothing), and a tracks.tmp of this version is
+    // saved over; a later version's is not.
+    for (int newer = 0; newer < 2; ++newer) {
+        FaultyKernel k;
+        k.fileSystem.seedFile(TrackStoreFile::kPath, serialised(storeWith(2)));
+        std::string tmp = serialised(storeWith(3));
+        if (newer != 0) {
+            tmp.replace(tmp.find("v=1"), 3, "v=2"); // the header's version
+        }
+        k.fileSystem.seedFile(TrackStoreFile::kTmpPath, tmp);
+        k.fileSystem.failReadsFrom[k.path(TrackStoreFile::kPath)] = 2;
+        TrackStoreFile   file(k.kernel);
+        Oval::TrackStore st;
+        const char*      from = nullptr;
+        EXPECT_EQ(file.load(st, &from).loaded, 2u) << newer;
+        EXPECT_STREQ(from, TrackStoreFile::kPath);
+        EXPECT_EQ(st.count(), 2u) << "tracks.txt's tracks";
+        EXPECT_EQ(k.fileSystem.reads[k.path(TrackStoreFile::kPath)], 1) << "read once";
+        EXPECT_EQ(file.newerVersion(), newer != 0);
+        if (newer != 0) {
+            EXPECT_EQ(file.save(storeWith(4)), TrackStoreFile::SaveResult::SkippedNewer);
+            EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kTmpPath), tmp) << "a later version's, kept";
+        } else {
+            EXPECT_EQ(file.save(storeWith(4)), TrackStoreFile::SaveResult::Saved);
+            EXPECT_EQ(k.fileSystem.readFile(TrackStoreFile::kPath), serialised(storeWith(4)));
+        }
+    }
 }
 
 TEST(ServiceTracksFile, AGarbageAltitudeIsStoredAsNone)
@@ -654,6 +662,29 @@ TEST(ServiceTrace, ADiscardedRunLeavesNoTrace)
     tw.discard();
     EXPECT_FALSE(tw.isOpen());
     EXPECT_FALSE(fx.fileSystem.fileExistsAt("Activity/202610/trace_20261013T150108.csv"));
+}
+
+TEST(ServiceTrace, ATraceThatCouldNotBeDeletedIsDeletedAtTheNextStart)
+{
+    // A discarded run's trace that cannot be deleted then is kept apart from
+    // the next run's: deleted at the next start, which keeps its own.
+    FaultyKernel k;
+    Run::TraceFormat::Row r;
+    r.tMs = 2000u; r.fix = true; r.lat = 55.9; r.lon = -3.2; r.mode = "gps"; r.lane = 2;
+    const char* a = "Activity/202610/trace_20261013T150108.csv";
+    const char* b = "Activity/202610/trace_20261013T160000.csv";
+    GpsTraceWriter tw(k.kernel);
+    ASSERT_TRUE(tw.open("Activity/202610/activity_20261013T150108.fit", 1500u, 2, "1.0.0-test", nullptr, 0, 0.0f));
+    tw.row(r);
+    k.fileSystem.failRemoves.insert(k.path(a));
+    tw.discard();
+    ASSERT_TRUE(k.fileSystem.fileExistsAt(a)) << "could not be deleted";
+    k.fileSystem.failRemoves.clear();
+    ASSERT_TRUE(tw.open("Activity/202610/activity_20261013T160000.fit", 1500u, 2, "1.0.0-test", nullptr, 0, 0.0f));
+    tw.row(r);
+    tw.close();
+    EXPECT_FALSE(k.fileSystem.fileExistsAt(a)) << "the discarded run's trace, deleted at the next start";
+    EXPECT_TRUE(k.fileSystem.fileExistsAt(b)) << "the next run's, kept";
 }
 
 TEST(ServiceTrace, ADiscardAfterAWriteErrorStillDeletesTheTrace)
