@@ -50,6 +50,7 @@ private:
     uint32_t mLastGpsT = 0;  ///< When the distance last moved, or the last reading with a fix: the share's start
     uint32_t mLastMoveT = 0; ///< When the distance last moved: the speed cap's start
     bool     mHaveStep = false;
+    bool     mStepSpansGpsStart = false; ///< The position step began before the distance's first value
     Vec2     mStepP;
     uint32_t mStepT    = 0;
     bool     mHaveT    = false;

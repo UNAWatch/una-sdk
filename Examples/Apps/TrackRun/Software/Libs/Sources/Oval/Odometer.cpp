@@ -55,9 +55,11 @@ void Odometer::add(const Sample& s, bool good, Vec2 p, const PauseLog& pauses, b
             }
         } else {
             // The distance's first value: it counts from here, and a position
-            // step since the last good reading is still to count.
+            // step since the last good reading is still to count (it spans
+            // the time before this value, which the distance does not).
             mLastGpsT  = s.tMs;
             mLastMoveT = s.tMs;
+            mStepSpansGpsStart = mHaveStep;
         }
         mHaveGps = true;
         mLastGps = s.gpsDistM;
@@ -65,6 +67,14 @@ void Odometer::add(const Sample& s, bool good, Vec2 p, const PauseLog& pauses, b
         mHaveGps = false;
     }
     if (good) {
+        if (mStepSpansGpsStart && mHaveStep) {
+            // The step from a good reading before the distance's first value:
+            // the positions cover all of it, the distance only its end.
+            have  = false;
+            delta = 0.0f;
+            fromT = s.tMs;
+        }
+        mStepSpansGpsStart = false;
         if (!have && mHaveStep) {
             delta = limitStep(length(p - mStepP), msDiff(s.tMs, mStepT), maxSpeedMps);
             have  = true;
