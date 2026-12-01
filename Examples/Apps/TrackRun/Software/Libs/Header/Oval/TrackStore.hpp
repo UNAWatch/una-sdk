@@ -167,8 +167,10 @@ public:
      *  new one never takes the place of a track the run used (with the
      *  clock not set every date is 0, so that is not the dates alone).
      *  used: the stored tracks the run used (bit number - 1), with or
-     *  without an outcome here, kept as well. */
-    void applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
+     *  without an outcome here, kept as well; one with no outcome here is
+     *  touched (a use at nowS). Returns true if that changed the store
+     *  (beyond what out[] says). */
+    bool applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
                   Applied* out, uint16_t used = 0) noexcept;
 
     /** Writes the store as text. Returns its length, or 0 if cap is too

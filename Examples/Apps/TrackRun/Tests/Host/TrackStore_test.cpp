@@ -204,8 +204,8 @@ TEST(TrackStore, EleventhTrackReplacesTheLeastRecentlyUsed)
     // Equal last use goes to the earliest saved: Track 4 (saved at 6000) and
     // Track 5 (saved at 1004) both last used at 6000, every other later.
     // Track 5 goes, though Track 4 comes first by number.
-    for (uint8_t num : {1, 2, 3, 6, 7, 8, 9, 10}) {
-        st.touch(num, 7000u);
+    for (int num : {1, 2, 3, 6, 7, 8, 9, 10}) {
+        st.touch(static_cast<uint8_t>(num), 7000u);
     }
     st.touch(5, 6000u);
     ASSERT_EQ(st.find(4)->lastUsedS, st.find(5)->lastUsedS);
@@ -294,7 +294,10 @@ TEST(TrackStore, ARunsNewTrackDoesNotTakeATrackItUsedWithNoOutcomeLeft)
     const uint8_t  numbers[2] = {5, 0};
     const uint16_t used       = (1u << 0) | (1u << 4); // Tracks 1 and 5
     TrackStore::Applied a[2];
-    st.applyRun(o, numbers, 2, 6000u, a, used);
+    const uint16_t usesBefore = st.find(1)->uses;
+    EXPECT_TRUE(st.applyRun(o, numbers, 2, 6000u, a, used)) << "Track 1 touched";
+    EXPECT_EQ(st.find(1)->lastUsedS, 6000u) << "its use counts for a later run";
+    EXPECT_EQ(st.find(1)->uses, usesBefore + 1);
     EXPECT_EQ(a[1].kind, StoreOutcome::Kind::New);
     EXPECT_EQ(a[1].replaced, 2);
     ASSERT_NE(st.find(1), nullptr);
