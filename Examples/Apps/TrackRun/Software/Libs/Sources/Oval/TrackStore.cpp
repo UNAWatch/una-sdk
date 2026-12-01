@@ -629,13 +629,17 @@ bool TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedN
     uint16_t withOutcome = 0;
     for (uint8_t i = 0; i < n; ++i) {
         if (supplied(i) != 0) {
-            keep        = static_cast<uint16_t>(keep | (1u << (supplied(i) - 1)));
-            withOutcome = static_cast<uint16_t>(withOutcome | (1u << (supplied(i) - 1)));
+            keep = static_cast<uint16_t>(keep | (1u << (supplied(i) - 1)));
+            // An outcome of None (the visit ended before the track was lined
+            // up) does nothing to the track: it is touched below as used.
+            if (outcomes[i].kind != StoreOutcome::Kind::None) {
+                withOutcome = static_cast<uint16_t>(withOutcome | (1u << (supplied(i) - 1)));
+            }
         }
     }
     // A track the run used with no outcome here (its visit not among those
-    // kept) is touched like an outcome's, first: its use counts in the
-    // dates a later new track is placed by.
+    // kept, or ended before it was lined up) is touched like an outcome's,
+    // first: its use counts in the dates a later new track is placed by.
     bool touched = false;
     for (uint8_t num = 1; num <= kMaxTracks; ++num) {
         const uint16_t bit = static_cast<uint16_t>(1u << (num - 1));
