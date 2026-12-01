@@ -1881,15 +1881,22 @@ struct OdoFeed {
 
 TEST(Odometer, AReadingThatOnlyStartsTheDistanceKeepsThePositionStep)
 {
-    // Two good fixes 10 m apart, two seconds apart, with no kernel distance:
-    // the step between them is the positions'. A reading between them that
-    // is not good but brings the kernel distance's first value counts
-    // nothing itself, so the step from the first fix still counts at the
-    // second, whether that one has the kernel's distance (still where it
-    // began, or moved on 4 m since) or not: the positions span the whole
-    // step, the distance only its end.
-    const float later[] = {std::numeric_limits<float>::quiet_NaN(), 500.0f, 504.0f};
-    for (float atSecond : later) {
+    // Two good fixes 10 m apart, with no kernel distance at the first: the
+    // step between them is the positions'. Readings between them that are
+    // not good, the first bringing the kernel distance's first value (500 m;
+    // a second one with it still at 500 m, or moved on 3 m) count nothing
+    // themselves, so the step from the first fix still counts at the second,
+    // whether that one has the kernel's distance (still where it was, or
+    // moved on) or not: the positions span the whole step, the distance
+    // only its end.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    struct Case {
+        int   between;  // readings between that are not good
+        float atSecond; // the kernel's distance at the second fix
+    };
+    const Case cases[] = {{1, nan}, {1, 500.0f}, {1, 504.0f}, {2, 500.0f}, {2, 503.0f}, {2, 505.0f}};
+    for (const Case& c : cases) {
+        const float atSecond = c.atSecond;
         Oval::Odometer odo;
         Oval::PauseLog pauses;
         const float    maxMps = Oval::Config().maxSpeedMps;
@@ -1897,23 +1904,27 @@ TEST(Odometer, AReadingThatOnlyStartsTheDistanceKeepsThePositionStep)
         s.tMs      = 1000000u;
         s.fix      = true;
         s.hdop     = 1.0f;
-        s.gpsDistM = std::numeric_limits<float>::quiet_NaN();
+        s.gpsDistM = nan;
         odo.add(s, true, Oval::Vec2{0.0f, 0.0f}, pauses, false, maxMps);
-        s.tMs += 1000u;
-        s.fix      = false;
-        s.gpsDistM = 500.0f; // the kernel's distance, first seen
-        odo.add(s, false, Oval::Vec2(), pauses, false, maxMps);
+        for (int k = 0; k < c.between; ++k) {
+            s.tMs += 1000u;
+            s.fix      = false;
+            s.gpsDistM = k == 0 ? 500.0f : (atSecond == 503.0f ? 503.0f : 500.0f); // first seen, then on or not
+            odo.add(s, false, Oval::Vec2(), pauses, false, maxMps);
+        }
         s.tMs += 1000u;
         s.fix      = true;
         s.gpsDistM = atSecond;
         odo.add(s, true, Oval::Vec2{10.0f, 0.0f}, pauses, false, maxMps);
-        EXPECT_NEAR(odo.metres(), 10.0, 0.01) << "kernel distance at the second fix " << atSecond;
+        EXPECT_NEAR(odo.metres(), 10.0, 0.01) << c.between << " between, kernel distance at the second fix "
+                                              << atSecond;
         // After that the kernel's distance counts, from where it was.
         s.tMs += 1000u;
         s.gpsDistM = (std::isfinite(atSecond) ? atSecond : 500.0f) + 5.0f;
         odo.add(s, true, Oval::Vec2{15.0f, 0.0f}, pauses, false, maxMps);
         if (std::isfinite(atSecond)) {
-            EXPECT_NEAR(odo.metres(), 15.0, 0.01) << "kernel distance at the second fix " << atSecond;
+            EXPECT_NEAR(odo.metres(), 15.0, 0.01) << c.between << " between, kernel distance at the second fix "
+                                                  << atSecond;
         }
     }
 }
