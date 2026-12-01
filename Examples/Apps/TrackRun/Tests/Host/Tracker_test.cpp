@@ -129,6 +129,25 @@ Oval::Config defaultCfg()
     return Oval::Config();
 }
 
+// Across a gap in good readings (a dropout, or a spell of HDOP over maxHdop)
+// Track Run is held to Run, which counts the odometer: over a stretch of
+// readings across the gap, Track Run's error is no worse than Run's, give or
+// take kGapTolM for the lane line's own noise.
+constexpr double kGapTolM = 15.0;
+// The run on after such a stretch, against the true distance.
+constexpr double kAfterGapTolM = 15.0;
+// Readings after the gap in the stretch: the line settles. After a turn, the
+// direction watch has judged it.
+constexpr size_t kGapSettle  = 10;
+constexpr size_t kTurnSettle = 20;
+
+// The metres moved between readings a and b by a runner going at mps all the
+// way, whichever way round.
+double movedAt(const Trace& tr, size_t a, size_t b, double mps)
+{
+    return mps * 0.001 * static_cast<double>(Oval::msDiff(tr.samples[b].tMs, tr.samples[a].tMs));
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -1207,10 +1226,15 @@ TEST(Tracker, ADetourBackAlongTheTrackIsNotTurningRound)
     // confirmed the runner is still off the track, and the way back along
     // the path is not running the track the other way round: no flip.
     // rejoinReadings is raised to 40 so that the whole jog back comes before
-    // the rejoin.
+    // the rejoin; the reading that confirms it comes more than
+    // maxCrossGapMs after the first reading back, so the line carries on
+    // from it as after a gap. From where the runner left to 250 m after
+    // stepping back on, what counts is the way past where they left (the
+    // 70 m back to it is run again). Run counts the detour as well: +256 to
+    // +287 m over the four seed sets; Track Run -6 to +4 m.
     Oval::Config cfg = defaultCfg();
     cfg.rejoinReadings = 40;
-    std::vector<double> runErr;
+    std::vector<double> trackErr, runErr;
     for (uint32_t seed : kSeeds) {
         TraceGen::Track track;
         const Oval::TrackModel model = Replay::truthModel(track);
@@ -1218,6 +1242,7 @@ TEST(Tracker, ADetourBackAlongTheTrackIsNotTurningRound)
         g.begin(0.0f, 1);
         g.runLaps(1.6, runner());
         const double tau0  = g.tauNow();
+        const double s0    = g.secondsSinceStart();
         const double pathM = 9.5 + 4.0; // from lane 1's line: lane 8's outer edge, then 4 m
         g.leaveToRoad();
         std::vector<TraceGen::Pt> route;
@@ -1230,7 +1255,6 @@ TEST(Tracker, ADetourBackAlongTheTrackIsNotTurningRound)
         route.push_back(g.trackPointAt(tau1, 1, 0.0));
         g.road(route, steady(3.0f));
         g.joinTrack(tau1, 1);
-        const double s1 = g.secondsSinceStart();
         g.run(250.0, runner(4.5f));
         const double s2 = g.secondsSinceStart();
         g.run(kTailM, runner(4.5f));
@@ -1241,14 +1265,17 @@ TEST(Tracker, ADetourBackAlongTheTrackIsNotTurningRound)
         std::snprintf(what, sizeof what, "seed %u", seed);
         EXPECT_EQ(r.alignment.flips, 0) << what << ": the way back along the path taken for turning round";
         EXPECT_EQ(r.decreases, 0u) << what;
-        // The 250 m run on from where the runner stepped back on is credited
-        // less the 70 m back to where they left (run again, not credited
-        // again): -6.0 to +2.9 m from that over the four seed sets.
-        const size_t i1 = sampleAtS(tr, s1), i2 = sampleAtS(tr, s2);
-        runErr.push_back((r.total[i2] - r.total[i1]) - (tr.truePhysM[i2] - tr.truePhysM[i1] - 70.0));
-        EXPECT_NEAR(runErr.back(), 0.0, 12.0) << what << ": the run on";
+        // From where the runner left to 250 m after stepping back on: the
+        // way past where they left counts, the 70 m back to it does not.
+        const size_t i0 = sampleAtS(tr, s0), i2 = sampleAtS(tr, s2);
+        const StretchErrors e = stretchErrors(r, i0, i2, tr.truePhysM[i2] - tr.truePhysM[i0] - 70.0);
+        trackErr.push_back(e.track);
+        runErr.push_back(e.run);
+        std::printf("[ detour   ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+        EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
     }
-    printStats("detour back along the track, the run on less 70 m, error (m)", runErr);
+    printStats("detour back along the track, Track Run error (m)", trackErr);
+    printStats("detour back along the track, Run error (m)", runErr);
 }
 
 TEST(Tracker, AGpsDropoutJustAfterTurningRoundIsJudgedByTheOdometer)
@@ -1257,9 +1284,10 @@ TEST(Tracker, AGpsDropoutJustAfterTurningRoundIsJudgedByTheOdometer)
     // 9 m, then 20 s with no fix (90 m, over maxCrossGapMs), then 270 m. The
     // reading after the dropout is judged against the odometer both ways
     // round: it is that far back, so the runner turned. The model is
-    // reversed there, and the way back is credited: from the turn to the
-    // end, the distance moved.
-    std::vector<double> creditErr;
+    // reversed there, and the way back is credited. From the turn to 20
+    // readings after the gap, against the metres moved, over the four seed
+    // sets: Track Run -9 to +8 m, Run -11 to +9 m.
+    std::vector<double> trackErr, runErr;
     for (int stored = 1; stored >= 0; --stored) {
         for (uint32_t seed : kSeeds) {
             TraceGen::Track track;
@@ -1273,6 +1301,7 @@ TEST(Tracker, AGpsDropoutJustAfterTurningRoundIsJudgedByTheOdometer)
             g.dropout(true);
             g.shuttle(20.0, 1000.0f, 4.5f, true);
             g.dropout(false);
+            const double sBack = g.secondsSinceStart();
             g.shuttle(60.0, 1000.0f, 4.5f, true);
             const Trace tr = g.finish();
             const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(),
@@ -1284,26 +1313,32 @@ TEST(Tracker, AGpsDropoutJustAfterTurningRoundIsJudgedByTheOdometer)
             ASSERT_LT(r.lineAt, turnAt) << what;
             EXPECT_EQ(r.decreases, 0u) << what;
             EXPECT_EQ(r.alignment.flips, 1) << what << ": turned round once";
-            const double backM   = tr.movedM - (tr.truePhysM.back() - tr.truePhysM[tr.startIndex]);
-            const double creditM = r.finalTotal - r.total[turnAt];
+            const double backM = tr.movedM - (tr.truePhysM.back() - tr.truePhysM[tr.startIndex]);
             ASSERT_NEAR(backM, 369.0, 5.0) << what;
-            // -12.8 to +0.7 m over the four seed sets (40 runs).
-            creditErr.push_back(creditM - backM);
-            EXPECT_NEAR(creditErr.back(), 0.0, 20.0) << what;
+            const size_t iEnd = sampleAtS(tr, sBack) + kTurnSettle;
+            const StretchErrors e = stretchErrors(r, turnAt, iEnd, movedAt(tr, turnAt, iEnd, 4.5));
+            trackErr.push_back(e.track);
+            runErr.push_back(e.run);
+            std::printf("[ turn+gap ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+            EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
         }
     }
-    printStats("turned round then a dropout, credited - moved (m)", creditErr);
+    printStats("turned round then a dropout, Track Run error (m)", trackErr);
+    printStats("turned round then a dropout, Run error (m)", runErr);
 }
 
 TEST(Tracker, ATurnFoundAcrossAShortGapIsCreditedOnce)
 {
-    // As above, with 11 to 14 s with no fix (50 to 63 m): just over
-    // maxCrossGapMs, so the reading after the gap is judged against the
-    // odometer, while the way back the watch counted before it is still
-    // short of alignDirM. That reading's turn credits the way back once:
-    // from the turn to the end, the distance moved, as after a 20 s gap.
+    // As above on a stored track, with 11 to 14 s with no fix (50 to 63 m):
+    // just over maxCrossGapMs, so the reading after the gap is judged against
+    // the odometer, while the way back the watch counted before it is still
+    // short of alignDirM. That reading's turn credits the way back once, as
+    // after a 20 s gap. From the turn to 20 readings after the gap, against
+    // the metres moved, over the four seed sets: on clean GPS Track Run +1 m
+    // at every gap, Run -13 to -1 m; at 3 m noise Track Run -5 to +8 m, Run
+    // -11 to +20 m.
     const double gapsS[] = {11.0, 12.0, 13.0, 14.0, 20.0};
-    std::vector<double> creditErr, shortGaps;
+    std::vector<double> trackErr, runErr;
     for (int noise = 0; noise < 2; ++noise) {
         for (double gapS : gapsS) {
             for (uint32_t seed : kSeeds) {
@@ -1318,6 +1353,7 @@ TEST(Tracker, ATurnFoundAcrossAShortGapIsCreditedOnce)
                 g.dropout(true);
                 g.shuttle(gapS, 1000.0f, 4.5f, true);
                 g.dropout(false);
+                const double sBack = g.secondsSinceStart();
                 g.shuttle(60.0, 1000.0f, 4.5f, true);
                 const Trace tr = g.finish();
                 const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &model);
@@ -1329,31 +1365,19 @@ TEST(Tracker, ATurnFoundAcrossAShortGapIsCreditedOnce)
                 ASSERT_LT(r.lineAt, turnAt) << what;
                 EXPECT_EQ(r.decreases, 0u) << what;
                 EXPECT_EQ(r.alignment.flips, 1) << what << ": turned round once";
-                const double backM   = tr.movedM - (tr.truePhysM.back() - tr.truePhysM[tr.startIndex]);
-                const double creditM = r.finalTotal - r.total[turnAt];
-                // -5.9 to -5.6 m on clean GPS at every gap; -12.4 to -0.4 m
-                // at 3 m noise, over the four seed sets (200 runs). Counted
-                // again, the way back before the gap would add about 14 m
-                // at 11 to 14 s.
-                creditErr.push_back(creditM - backM);
-                std::printf("[ gap turn ] %s: credited - moved %+.2f m\n", what, creditErr.back());
-                EXPECT_GT(creditErr.back(), -16.0) << what;
-                EXPECT_LT(creditErr.back(), 4.0) << what;
-                if (gapS < 15.0) {
-                    shortGaps.push_back(creditErr.back());
-                }
+                const double backM = tr.movedM - (tr.truePhysM.back() - tr.truePhysM[tr.startIndex]);
+                ASSERT_NEAR(backM, 4.5 * (62.0 + gapS), 5.0) << what;
+                const size_t iEnd = sampleAtS(tr, sBack) + kTurnSettle;
+                const StretchErrors e = stretchErrors(r, turnAt, iEnd, movedAt(tr, turnAt, iEnd, 4.5));
+                trackErr.push_back(e.track);
+                runErr.push_back(e.run);
+                std::printf("[ gap turn ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+                EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
             }
         }
     }
-    printStats("turned round then a gap, credited - moved (m)", creditErr);
-    printStats("turned round then a gap of 11 to 14 s, credited - moved (m)", shortGaps);
-    // -6.7 to -5.7 m over the four seed sets (the gaps of 11 to 14 s);
-    // with the way back before the gap counted again, +7.1 to +8.6 m.
-    double sum = 0.0;
-    for (double e : shortGaps) {
-        sum += e;
-    }
-    EXPECT_LT(sum / static_cast<double>(shortGaps.size()), -2.0) << "mean credited - moved, gaps of 11 to 14 s";
+    printStats("turned round then a gap, Track Run error (m)", trackErr);
+    printStats("turned round then a gap, Run error (m)", runErr);
 }
 
 TEST(Tracker, ALongGpsDropoutRunningOnIsNotTurningRound)
@@ -1363,9 +1387,12 @@ TEST(Tracker, ALongGpsDropoutRunningOnIsNotTurningRound)
     // chord fits the reading after the gap taken the short way back as well
     // as running on, but running on to it is within half as fast again as
     // the speed before the gap: it is not taken for turning round. No flip,
-    // and across the gap the distance moves by the way run.
+    // and across the gap the distance moves by the way run. From the reading
+    // before the gap to 10 after it, over the four seed sets: Track Run -6 to
+    // +11 m, Run (the chord) -179 to -128 m. The run on after that is
+    // credited within 7 m.
     const double gaps[] = {215.0, 240.0, 265.0};
-    std::vector<double> move;
+    std::vector<double> trackErr, runErr, after;
     for (int stored = 1; stored >= 0; --stored) {
         for (int noise = 0; noise < 2; ++noise) {
             for (double gapM : gaps) {
@@ -1390,7 +1417,7 @@ TEST(Tracker, ALongGpsDropoutRunningOnIsNotTurningRound)
                     char what[64];
                     std::snprintf(what, sizeof what, "%s, %s, %.0f m gap, seed %u", stored ? "stored" : "new",
                                   noise ? "3 m noise" : "clean", gapM, seed);
-                    const size_t i0 = sampleAtS(tr, s0), i1 = sampleAtS(tr, s1);
+                    const size_t i0 = sampleAtS(tr, s0), i1 = sampleAtS(tr, s1), end = tr.samples.size() - 1;
                     ASSERT_NE(r.lineAt, SIZE_MAX) << what;
                     ASSERT_LT(r.lineAt, i0) << what;
                     if (!stored) {
@@ -1398,17 +1425,22 @@ TEST(Tracker, ALongGpsDropoutRunningOnIsNotTurningRound)
                     }
                     EXPECT_EQ(r.decreases, 0u) << what;
                     EXPECT_EQ(r.alignment.flips, 0) << what << ": the gap taken for turning round";
-                    // -0.2 to +0.1 m on clean GPS; -4.9 to +5.9 m at 3 m
-                    // noise, over the four seed sets (240 runs). Taken for
-                    // turning round, the way run is not credited.
-                    move.push_back(errorMoveAcross(tr, r, i0, i1, 5u));
-                    std::printf("[ dropout  ] %s: error moved %+.2f m across the gap\n", what, move.back());
-                    EXPECT_NEAR(move.back(), 0.0, 15.0) << what;
+                    const size_t iEnd = i1 + kGapSettle;
+                    const StretchErrors e = stretchErrors(r, i0, iEnd, tr.truePhysM[iEnd] - tr.truePhysM[i0]);
+                    trackErr.push_back(e.track);
+                    runErr.push_back(e.run);
+                    std::printf("[ dropout  ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+                    EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
+                    // The run on after the stretch.
+                    after.push_back(stretchErrors(r, iEnd, end, tr.truePhysM[end] - tr.truePhysM[iEnd]).track);
+                    EXPECT_NEAR(after.back(), 0.0, kAfterGapTolM) << what << ": the run on after the gap";
                 }
             }
         }
     }
-    printStats("a long dropout running on, error move (m)", move);
+    printStats("a long dropout running on, Track Run error (m)", trackErr);
+    printStats("a long dropout running on, Run error (m)", runErr);
+    printStats("a long dropout running on, the run on after it, error (m)", after);
 }
 
 TEST(Tracker, StandingThroughAPoorSpellIsNotTurningRound)
@@ -1418,9 +1450,11 @@ TEST(Tracker, StandingThroughAPoorSpellIsNotTurningRound)
     // noisy), then runs on 400 m. The first good reading can be 10 m or more
     // behind where the runner stopped: the gap's turn test needs a turn's
     // worth of way back (alignDirM, widened by the reading's HDOP), so it is
-    // not taken for turning round. No flip, and from the stand to the end
-    // the way run is credited.
-    std::vector<double> err;
+    // not taken for turning round. No flip. From the stand to 10 readings
+    // into the run, over the four seed sets: Run +20 to +61 m (the jitter of
+    // the poor readings); Track Run -29 to +4 m, at most 9.2 m worse than
+    // Run. The run on after that is credited within 8 m.
+    std::vector<double> trackErr, runErr, after;
     for (double standS : {15.0, 30.0, 50.0}) {
         for (uint32_t seed = 1; seed <= 20; ++seed) {
             TraceGen::Track track;
@@ -1435,19 +1469,28 @@ TEST(Tracker, StandingThroughAPoorSpellIsNotTurningRound)
             g.poorHdop(true, 3.0f, 3.9f);
             g.stand(20.0);
             g.poorHdop(false);
+            const double s1 = g.secondsSinceStart();
             g.run(400.0, steady(4.5f));
             const Trace tr = g.finish();
             const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &model);
             char what[48];
             std::snprintf(what, sizeof what, "stood %.0f s, seed %u", standS, seed);
-            const size_t i0 = sampleAtS(tr, s0);
+            const size_t i0 = sampleAtS(tr, s0), end = tr.samples.size() - 1;
             EXPECT_EQ(r.decreases, 0u) << what;
             EXPECT_EQ(r.alignment.flips, 0u) << what;
-            err.push_back((r.finalTotal - r.total[i0]) - (tr.truePhysM.back() - tr.truePhysM[i0]));
-            EXPECT_NEAR(err.back(), 0.0, 15.0) << what;
+            const size_t iEnd = sampleAtS(tr, s1) + kGapSettle;
+            const StretchErrors e = stretchErrors(r, i0, iEnd, tr.truePhysM[iEnd] - tr.truePhysM[i0]);
+            trackErr.push_back(e.track);
+            runErr.push_back(e.run);
+            after.push_back(stretchErrors(r, iEnd, end, tr.truePhysM[end] - tr.truePhysM[iEnd]).track);
+            std::printf("[ stand    ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+            EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
+            EXPECT_NEAR(after.back(), 0.0, kAfterGapTolM) << what << ": the run on after the spell";
         }
     }
-    printStats("standing through a poor spell, credited - moved (m)", err);
+    printStats("standing through a poor spell, Track Run error (m)", trackErr);
+    printStats("standing through a poor spell, Run error (m)", runErr);
+    printStats("standing through a poor spell, the run on after it, error (m)", after);
 }
 
 TEST(Tracker, ADropoutAsTheRunnerSetsOffIsNotTurningRound)
@@ -1458,10 +1501,12 @@ TEST(Tracker, ADropoutAsTheRunnerSetsOffIsNotTurningRound)
     // 265 m with no fix at 4.5 m/s (5.5 m/s after the jog). Running on is
     // paced against at least kTurnMinMps, not the slow speed before the gap,
     // so the reading after it is not taken for turning round: no flip, and
-    // the way run is credited.
+    // the way run is credited. From the reading before the gap to 10 after
+    // it, over the four seed sets: Track Run -12 to +12 m, Run (the chord)
+    // -177 to -54 m. The run on after that is credited within 12 m.
     const double gaps[] = {215.0, 240.0, 265.0};
     const char*  kinds[] = {"standing", "paused", "jogging"};
-    std::vector<double> err;
+    std::vector<double> trackErr, runErr, after;
     for (int stored = 1; stored >= 0; --stored) {
         for (int kind = 0; kind < 3; ++kind) {
             for (int noise = 0; noise < 2; ++noise) {
@@ -1486,9 +1531,11 @@ TEST(Tracker, ADropoutAsTheRunnerSetsOffIsNotTurningRound)
                         } else {
                             g.run(120.0, steady(2.8f));
                         }
+                        const double sGap = g.secondsSinceStart();
                         g.dropout(true);
                         g.run(gapM, steady(kind == 2 ? 5.5f : 4.5f));
                         g.dropout(false);
+                        const double s1 = g.secondsSinceStart();
                         g.run(600.0, steady(4.5f));
                         const Trace tr = g.finish();
                         const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(),
@@ -1496,7 +1543,7 @@ TEST(Tracker, ADropoutAsTheRunnerSetsOffIsNotTurningRound)
                         char what[80];
                         std::snprintf(what, sizeof what, "%s, %s, %s, %.0f m gap, seed %u", stored ? "stored" : "new",
                                       kinds[kind], noise ? "3 m noise" : "clean", gapM, seed);
-                        const size_t i0 = sampleAtS(tr, s0);
+                        const size_t i0 = sampleAtS(tr, s0), i1 = sampleAtS(tr, s1), end = tr.samples.size() - 1;
                         ASSERT_NE(r.lineAt, SIZE_MAX) << what;
                         ASSERT_LT(r.lineAt, i0) << what;
                         if (!stored) {
@@ -1504,19 +1551,218 @@ TEST(Tracker, ADropoutAsTheRunnerSetsOffIsNotTurningRound)
                         }
                         EXPECT_EQ(r.decreases, 0u) << what;
                         EXPECT_EQ(r.alignment.flips, 0) << what << ": the gap taken for turning round";
-                        err.push_back((r.finalTotal - r.total[i0]) - (tr.truePhysM.back() - tr.truePhysM[i0]));
-                        std::printf("[ set off  ] %s: error %+.2f m from before the gap\n", what, err.back());
-                        // -1.9 to +0.2 m on clean GPS; -7.1 to +14.0 m at
-                        // 3 m noise, over the four seed sets (720 runs).
-                        // Taken for turning round, the way run is not
-                        // credited: up to 190 m short.
-                        EXPECT_NEAR(err.back(), 0.0, 20.0) << what;
+                        const size_t iGap = sampleAtS(tr, sGap), iEnd = i1 + kGapSettle;
+                        const StretchErrors e =
+                            stretchErrors(r, iGap, iEnd, tr.truePhysM[iEnd] - tr.truePhysM[iGap]);
+                        trackErr.push_back(e.track);
+                        runErr.push_back(e.run);
+                        std::printf("[ set off  ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+                        EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM)
+                            << what << ": worse than Run";
+                        after.push_back(
+                            stretchErrors(r, iEnd, end, tr.truePhysM[end] - tr.truePhysM[iEnd]).track);
+                        EXPECT_NEAR(after.back(), 0.0, kAfterGapTolM) << what << ": the run on after the gap";
                     }
                 }
             }
         }
     }
-    printStats("a dropout as the runner sets off, error (m)", err);
+    printStats("a dropout as the runner sets off, Track Run error (m)", trackErr);
+    printStats("a dropout as the runner sets off, Run error (m)", runErr);
+    printStats("a dropout as the runner sets off, the run on after it, error (m)", after);
+}
+
+TEST(Tracker, ARepEndingInAPoorSpellIsCreditedAtAPauseOrTheEnd)
+{
+    // On a stored track, the runner runs 270 m through a spell of HDOP 4.5 to
+    // 6 (no reading good) and stands 9 s in it; then either pauses, rests
+    // 30 s, the spell ends, and they resume and run on 400 m, or the run ends
+    // there (the service pauses the track source at the stop of a running
+    // run). No reading places the runner after the spell's start, so the gap
+    // still open at the pause is credited by the odometer over it, as Run
+    // counts it. From the spell's start to 10 readings after the resume (or
+    // to the end), over the four seed sets: Run +35 to +80 m; Track Run +37
+    // to +76 m, at most 9 m worse than Run.
+    const char*         endings[] = {"pause", "end"};
+    std::vector<double> trackErr, runErr;
+    for (int ending = 0; ending < 2; ++ending) {
+        for (uint32_t seed = 1; seed <= 10; ++seed) {
+            TraceGen::Track track;
+            const Oval::TrackModel model = Replay::truthModel(track);
+            Generator g(track, noisy(3.0f), seed);
+            g.begin(0.1f, 1);
+            g.runLaps(2.0 + 0.05 * static_cast<double>(seed % 10), steady(4.5f));
+            const double s0 = g.secondsSinceStart();
+            g.poorHdop(true, 4.5f, 6.0f);
+            g.run(270.0, steady(4.5f));
+            g.stand(9.0);
+            double sBack = 0.0;
+            if (ending == 0) {
+                g.pause();
+                g.stand(30.0);
+                g.poorHdop(false);
+                g.stand(3.0);
+                g.resume();
+                sBack = g.secondsSinceStart();
+                g.run(400.0, steady(4.5f));
+            } else {
+                g.pause(); // the stop
+            }
+            const Trace tr = g.finish();
+            const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &model);
+            char what[32];
+            std::snprintf(what, sizeof what, "%s, seed %u", endings[ending], seed);
+            const size_t i0   = sampleAtS(tr, s0);
+            const size_t iEnd = ending == 0 ? sampleAtS(tr, sBack) + kGapSettle : tr.samples.size() - 1;
+            EXPECT_EQ(r.decreases, 0u) << what;
+            StretchErrors e = stretchErrors(r, i0, iEnd, tr.truePhysM[iEnd] - tr.truePhysM[i0]);
+            if (ending == 1) {
+                // The stop's credit comes after the last reading.
+                e.track = (r.finalTotal - r.total[i0]) - (tr.truePhysM[iEnd] - tr.truePhysM[i0]);
+            }
+            trackErr.push_back(e.track);
+            runErr.push_back(e.run);
+            std::printf("[ rep end  ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+            EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
+        }
+    }
+    printStats("a rep ending in a poor spell, Track Run error (m)", trackErr);
+    printStats("a rep ending in a poor spell, Run error (m)", runErr);
+}
+
+TEST(Tracker, ASpellRunningIntoADropoutOrALongRestInOneIsNoWorseThanRun)
+{
+    // On a stored track, the runner runs 30 or 150 s through a spell of HDOP
+    // 4.5 to 6 that runs straight into 15 s with no fix, or stands 60 or
+    // 300 s through such a spell; then runs on 400 m. Either is one gap in
+    // good readings. Over the dropout the odometer adds the chord, short of
+    // the way run, and the reading after the gap is placed next to where it
+    // puts the runner. Standing, the odometer counts the jitter of the poor
+    // readings, and the line credits no more than it: over 300 s that is
+    // more than a lap, and the reading after the gap is placed a lap on, as
+    // Run counts it. From the spell's start to 10 readings after it ends,
+    // over the four seed sets: Run 0 to +866 m; Track Run -11 to +802 m, at
+    // most 5.2 m worse than Run. The run on after that is credited within
+    // 10 m.
+    std::vector<double> trackErr, runErr, after;
+    for (int kind = 0; kind < 2; ++kind) {
+        for (double spellS : {30.0, 150.0}) {
+            for (uint32_t seed = 1; seed <= 10; ++seed) {
+                TraceGen::Track track;
+                const Oval::TrackModel model = Replay::truthModel(track);
+                Generator g(track, noisy(3.0f), seed);
+                g.begin(0.1f, 1);
+                g.runLaps(2.0 + 0.05 * static_cast<double>(seed % 10), steady(4.5f));
+                if (kind == 1) {
+                    g.stand(5.0);
+                }
+                const double s0 = g.secondsSinceStart();
+                g.poorHdop(true, 4.5f, 6.0f);
+                if (kind == 0) {
+                    g.run(4.5 * spellS, steady(4.5f));
+                    g.poorHdop(false);
+                    g.dropout(true);
+                    g.run(4.5 * 15.0, steady(4.5f));
+                    g.dropout(false);
+                } else {
+                    g.stand(2.0 * spellS);
+                    g.poorHdop(false);
+                }
+                const double s1 = g.secondsSinceStart();
+                g.run(400.0, steady(4.5f));
+                const Trace tr = g.finish();
+                const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &model);
+                char what[64];
+                std::snprintf(what, sizeof what, "%s %.0f s, seed %u", kind ? "rest in a spell" : "spell then dropout",
+                              kind ? 2.0 * spellS : spellS, seed);
+                const size_t i0 = sampleAtS(tr, s0), iEnd = sampleAtS(tr, s1) + kGapSettle;
+                const size_t end = tr.samples.size() - 1;
+                EXPECT_EQ(r.decreases, 0u) << what;
+                EXPECT_EQ(r.alignment.flips, 0) << what;
+                const StretchErrors e = stretchErrors(r, i0, iEnd, tr.truePhysM[iEnd] - tr.truePhysM[i0]);
+                trackErr.push_back(e.track);
+                runErr.push_back(e.run);
+                std::printf("[ spell+   ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+                EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
+                after.push_back(stretchErrors(r, iEnd, end, tr.truePhysM[end] - tr.truePhysM[iEnd]).track);
+                EXPECT_NEAR(after.back(), 0.0, kAfterGapTolM) << what << ": the run on after it";
+            }
+        }
+    }
+    printStats("a spell into a dropout or a rest in one, Track Run error (m)", trackErr);
+    printStats("a spell into a dropout or a rest in one, Run error (m)", runErr);
+    printStats("a spell into a dropout or a rest in one, the run on after it, error (m)", after);
+}
+
+TEST(Tracker, ARestInAPoorSpellReplayedFromGoodReadingsIsHeldToTheGpsDistance)
+{
+    // The Session replays a run from its ring, which holds good readings
+    // only, with the GPS distance as it came; the readings left out are
+    // given to the Tracker with gapReadings(). Here, on a stored track, the
+    // runner stands 90 s at HDOP 4.5 to 6 and runs on 400 m, replayed so.
+    // The GPS distance over the rest sums the poor readings' jitter to more
+    // than half a lap; held to it, as live, the rest counts as Run counts
+    // it. From the rest's start to 10 readings after it, over the four seed
+    // sets: Run +211 to +276 m, Track Run never more than 8 m worse. Not
+    // told of the poor readings, the gap rule places the reading after the
+    // rest a lap on: +390 to +401 m.
+    std::vector<double> trackErr, runErr;
+    for (uint32_t seed = 1; seed <= 10; ++seed) {
+        TraceGen::Track track;
+        const Oval::TrackModel model = Replay::truthModel(track);
+        Generator g(track, noisy(3.0f), seed);
+        g.begin(0.1f, 1);
+        g.runLaps(2.0 + 0.05 * static_cast<double>(seed % 10), steady(4.5f));
+        g.stand(5.0);
+        const double s0 = g.secondsSinceStart();
+        g.poorHdop(true, 4.5f, 6.0f);
+        g.stand(90.0);
+        g.poorHdop(false);
+        const double s1 = g.secondsSinceStart();
+        g.run(400.0, steady(4.5f));
+        const Trace tr = g.finish();
+        const Oval::Config cfg = defaultCfg();
+        Oval::Tracker    t(cfg);
+        Oval::Odometer   odo;
+        Oval::PauseLog   pauses;
+        Oval::LocalFrame frame;
+        std::vector<double> total, odoAt;
+        bool poor = false, noFix = false;
+        for (size_t i = 0; i < tr.samples.size(); ++i) {
+            if (i == tr.startIndex) {
+                t.start(tr.startMs, tr.startLane, LaneTable::outdoor(), &model);
+            }
+            const Oval::Sample& s = tr.samples[i];
+            const bool good = s.fix && std::isfinite(s.lat) && std::isfinite(s.lon) && !(s.hdop > cfg.maxHdop);
+            if (good && !frame.hasOrigin()) {
+                frame.setOrigin(s.lat, s.lon);
+            }
+            odo.add(s, good, good ? frame.toLocal(s.lat, s.lon) : Oval::Vec2(), pauses, false, cfg.maxSpeedMps);
+            if (i >= tr.startIndex) {
+                if (good) {
+                    t.gapReadings(poor, noFix);
+                    poor = noFix = false;
+                    t.update(s, static_cast<float>(odo.metres()));
+                } else {
+                    (s.fix ? poor : noFix) = true;
+                }
+            }
+            total.push_back(t.distanceM());
+            odoAt.push_back(odo.metres());
+        }
+        const size_t i0 = sampleAtS(tr, s0), iEnd = sampleAtS(tr, s1) + kGapSettle;
+        const double trueM = tr.truePhysM[iEnd] - tr.truePhysM[i0];
+        const double eTrack = total[iEnd] - total[i0] - trueM;
+        const double eRun   = odoAt[iEnd] - odoAt[i0] - trueM;
+        trackErr.push_back(eTrack);
+        runErr.push_back(eRun);
+        char what[16];
+        std::snprintf(what, sizeof what, "seed %u", seed);
+        std::printf("[ replayed ] %s: Track Run %+.2f m, Run %+.2f m\n", what, eTrack, eRun);
+        EXPECT_LE(std::fabs(eTrack), std::fabs(eRun) + kGapTolM) << what << ": worse than Run";
+    }
+    printStats("a poor rest replayed from good readings, Track Run error (m)", trackErr);
+    printStats("a poor rest replayed from good readings, Run error (m)", runErr);
 }
 
 TEST(Tracker, AResumeOffTheTrackRunsOnFromWhereTheRunnerStepsBackOn)

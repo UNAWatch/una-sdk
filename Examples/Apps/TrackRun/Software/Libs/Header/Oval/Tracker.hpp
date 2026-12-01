@@ -172,6 +172,16 @@ public:
     void pause(uint32_t tMs) noexcept;
     void resume(uint32_t tMs) noexcept;
 
+    /** Readings a replay leaves out before the next one it gives: one with a
+     *  fix but not good (poor), one with no fix (noFix). They count towards
+     *  the gap rule (section 6.3 of docs/OVAL.md) as update() would count
+     *  them. */
+    void gapReadings(bool poor, bool noFix) noexcept
+    {
+        mGapHadFix = mGapHadFix || poor;
+        mGapNoFix  = mGapNoFix || noFix;
+    }
+
     /** The runner's lane change, from this point. */
     bool setLane(uint8_t lane) noexcept;
 
@@ -274,7 +284,7 @@ private:
     void  anchor(float pos, uint32_t tMs, float allowM) noexcept;
     void  rebaseModel(const TrackModel& next, Vec2 nextDrift) noexcept;
     void  lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept;
-    float advance(float z, float pred, uint32_t tMs, bool gap) noexcept;
+    float advance(float z, float pred, uint32_t tMs, bool gap, bool poorSpell = false) noexcept;
     void  trackDrift(float tau, float lateral, float progressM) noexcept;
     /** True when it reversed the model (the reading's station is then the
      *  old model's). */
@@ -354,6 +364,8 @@ private:
     double   mLineDistM  = 0.0;   ///< Distance where the line started
     float    mLineOdo    = 0.0f;  ///< and the odometer then
     uint8_t  mOutliers   = 0;
+    bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the filter's last one
+    bool     mGapNoFix   = false; ///< A reading with no fix since the filter's last one
     bool     mNeedAnchor = false; ///< After a resume: restart on the next reading on the track
     float    mResumeRunM = 0.0f;  ///< The odometer's share since the resume, until then
 

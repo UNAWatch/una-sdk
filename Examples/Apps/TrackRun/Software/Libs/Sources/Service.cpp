@@ -1345,6 +1345,12 @@ void Service::stopTrack(bool discard)
     // the pause, as if it had not been taken.
     mPausedLapUtc = 0;
 
+    if (mTrackState == Track::State::ACTIVE) {
+        // The run ends here, as at a pause: the way run on since the last
+        // reading counts, and a gap still open (a dropout, a poor spell) is
+        // credited by the GPS distance over it.
+        mTrackSrc.pause(sensorNow());
+    }
     commitDistance(); // the counter is never paused
     mSrcStartPending = false;
     mTrackSrc.finish();

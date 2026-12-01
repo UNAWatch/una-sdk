@@ -188,6 +188,7 @@ void Session::clearRun() noexcept
     mRingCount = 0;
     mRingT     = 0;
     mRingOdo   = 0.0f;
+    mRingLeft  = 0;
 }
 
 bool Session::isGood(const Sample& s) const noexcept
@@ -538,6 +539,9 @@ Session::Events Session::update(const Sample& s) noexcept
         mPendingLane = kNoLane;
         joinHere(lane, mPaused ? mPauseFromT : s.tMs, ev);
     }
+    if (!isGood(s)) {
+        mRingLeft |= s.fix ? kLeftPoor : kLeftNoFix; // for a replay's gap rule
+    }
     const bool added = (good && !mPaused) ? addPoint(s, p) : false;
 
     switch (mSeg) {
@@ -664,7 +668,9 @@ bool Session::addPoint(const Sample& s, Vec2 p) noexcept
         r.dOdo10 = static_cast<uint16_t>(d);
         mRingOdo += 0.1f * d;
     }
-    mRingT = s.tMs;
+    r.left    = mRingLeft;
+    mRingLeft = 0;
+    mRingT    = s.tMs;
     ++mRingSeq;
     if (mRingCount < kRingPoints) {
         ++mRingCount;
@@ -729,6 +735,13 @@ float Session::odoAtTime(uint32_t tMs) const noexcept
     return oNewer;
 }
 
+void Session::replayLeft(uint8_t left) noexcept
+{
+    // The ring holds good readings only: those left out between two points
+    // are given to the Tracker's gap rule as they were.
+    mTracker.gapReadings((left & kLeftPoor) != 0, (left & kLeftNoFix) != 0);
+}
+
 Sample Session::sampleAt(uint32_t seq, float odo, float gpsNow) const noexcept
 {
     // A reading as it came, from the ring: the kernel's distance is put back
@@ -791,6 +804,9 @@ void Session::replay(uint32_t seq, uint8_t lane, const TrackModel* model, const 
         const Sample sq = sampleAt(q, odo, gpsNow);
         replayActs(lastT, sq.tMs);
         lastT = sq.tMs;
+        if (q != seq || entry != nullptr) {
+            replayLeft(mRing[q % kRingPoints].left);
+        }
         const Tracker::Events te = mTracker.update(sq, odo);
         if (ev != nullptr) {
             forward(te, *ev);
@@ -802,6 +818,7 @@ void Session::replay(uint32_t seq, uint8_t lane, const TrackModel* model, const 
     if (live != nullptr && !addedLive) {
         replayActs(lastT, live->tMs);
         lastT = live->tMs;
+        replayLeft(mRingLeft);
         const Tracker::Events te = mTracker.update(*live, odoM());
         if (ev != nullptr) {
             forward(te, *ev);
@@ -1107,12 +1124,14 @@ bool Session::restartOther(const Sample& s, bool added, Events& ev) noexcept
         if (msAfter(timeAt(q), mJoinT)) {
             replayActs(lastT, timeAt(q));
             lastT = timeAt(q);
+            replayLeft(mRing[q % kRingPoints].left);
             forward(mTracker.update(sampleAt(q, odo, gpsNow), odo), ev);
         }
     }
     if (!added) {
         replayActs(lastT, s.tMs);
         lastT = s.tMs;
+        replayLeft(mRingLeft);
         forward(mTracker.update(s, odoM()), ev);
     }
     replayActs(lastT, mLastT);

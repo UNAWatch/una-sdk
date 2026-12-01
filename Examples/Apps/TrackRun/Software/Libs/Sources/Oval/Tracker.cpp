@@ -136,6 +136,8 @@ void Tracker::clearRun() noexcept
     mFilterT    = 0;
     mUmax       = 0.0f;
     mFilterOdo  = 0.0f;
+    mGapHadFix  = false;
+    mGapNoFix   = false;
     mLineDistM  = 0.0;
     mLineOdo    = 0.0f;
     mOutliers   = 0;
@@ -243,9 +245,17 @@ void Tracker::pause(uint32_t tMs) noexcept
         const float most = resumeShareCap(tMs);
         credit(mResumeRunM < most ? mResumeRunM : most);
         mResumeRunM = 0.0f;
-    } else if (mLine && !mOff && mV >= mCfg.stillMps) {
+    } else if (mLine && !mOff) {
         const int32_t sinceMs = msDiff(tMs, mFilterT);
-        if (sinceMs > 0 && sinceMs <= static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+        if (sinceMs > static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+            // A gap still open at the pause (a dropout, or a spell of HDOP
+            // over maxHdop): no reading places the runner, so the way over
+            // it is the odometer's, as the run counts it with no lane, no
+            // faster than maxSpeedMps. The resume restarts the line.
+            const float odo  = mLastOdo - mFilterOdo;
+            const float most = mCfg.maxSpeedMps * 0.001f * static_cast<float>(sinceMs);
+            credit(odo < most ? odo : most);
+        } else if (sinceMs > 0 && mV >= mCfg.stillMps) {
             const float to = mX + mV * 0.001f * static_cast<float>(sinceMs);
             if (to > mUmax) {
                 credit(to - mUmax);
@@ -354,6 +364,11 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
         mFrame.setOrigin(s.lat, s.lon);
     }
     mHdop = s.hdop;
+    if (!good && s.fix) {
+        mGapHadFix = true; // a poor reading
+    } else if (!s.fix) {
+        mGapNoFix = true; // a dropout reading
+    }
     const Vec2 p = good ? mFrame.toLocal(s.lat, s.lon) : Vec2();
     if (good) {
         mLastP     = p;
@@ -410,7 +425,9 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
         // (readings with no fix, or not on the track, carry it on).
         // The share is the step's active time after that resume, of its
         // active time (a step that began before it ran partly before the
-        // pause, which pause() credited).
+        // pause: pause() credited the way to the pause or, over a gap still
+        // open then, the odometer's to the last reading, and the rest of
+        // that part is not counted).
         const uint32_t from     = msDiff(mResumeT, stepT) > 0 ? mResumeT : stepT;
         const int32_t  span     = msDiff(s.tMs, stepT);
         const int32_t  after    = msDiff(s.tMs, from);
@@ -571,6 +588,8 @@ void Tracker::beginLine(float pos, uint32_t tMs) noexcept
     mV          = recentSpeed(tMs);
     mFilterT    = tMs;
     mFilterOdo  = mLastOdo;
+    mGapHadFix  = false;
+    mGapNoFix   = false;
     mUmax       = pos;
     mOutliers   = 0;
     mLineDistM  = mDistM;
@@ -617,6 +636,8 @@ void Tracker::anchor(float pos, uint32_t tMs, float allowM) noexcept
     mV         = recentSpeed(tMs);
     mFilterT   = tMs;
     mFilterOdo = mLastOdo;
+    mGapHadFix = false;
+    mGapNoFix  = false;
     mOutliers  = 0;
     mHaveSafe  = false;
     mHaveZ     = false;
@@ -797,6 +818,8 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
         mV         = recentSpeed(tMs);
         mFilterT   = tMs;
         mFilterOdo = mLastOdo;
+        mGapHadFix = false;
+        mGapNoFix  = false;
         mOutliers  = 0;
         mHaveSafe = false;
         mHaveZ    = false;
@@ -810,6 +833,12 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
     const float   dt      = 0.001f * static_cast<float>(sinceMs > 0 ? sinceMs : 0);
     const bool    gap     = sinceMs > static_cast<int32_t>(mCfg.maxCrossGapMs);
     const float   pred    = gap ? mX + (mLastOdo - mFilterOdo) : mX + mV * dt;
+    // A gap of poor readings only, each with a fix (a spell of HDOP over
+    // maxHdop): the odometer summed their jitter, so it reads over rather
+    // than under, and no more than it is credited (advance()), so a long rest
+    // in poor GPS is not placed a lap on. Across a dropout it adds the chord,
+    // which reads under: a gap with one is not capped.
+    const bool poorSpell = gap && mGapHadFix && !mGapNoFix;
     if (gap) {
         // The odometer says how far, not which way: a runner who turned
         // round before the gap (not yet judged so) is that far back. When the
@@ -838,6 +867,8 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
             mV         = dt > 0.0f ? clampf(ran / dt, 0.0f, mCfg.maxSpeedMps) : 0.0f;
             mFilterT   = tMs;
             mFilterOdo = mLastOdo;
+            mGapHadFix = false;
+            mGapNoFix  = false;
             mOutliers  = 0;
             mHaveDirP  = false; // the smoothed position is from before the gap
             return;
@@ -846,7 +877,7 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
     const float   z       = nearest(pos, pred);
     const float   zPrev    = mLastZ;
     const bool    havePrev = mHaveZ;
-    const float   progress = advance(z, pred, tMs, gap);
+    const float   progress = advance(z, pred, tMs, gap, poorSpell);
     const bool    accepted = mFilterT == tMs; // not turned away as a jump
     // A reading the filter took, close to the runner's own line, whose raw
     // position still moved on along it, marks where the runner still was
@@ -925,11 +956,12 @@ void Tracker::reverseOnLine(float creditM) noexcept
     mDirPeak = 0.0f;
 }
 
-float Tracker::advance(float z, float pred, uint32_t tMs, bool gap) noexcept
+float Tracker::advance(float z, float pred, uint32_t tMs, bool gap, bool poorSpell) noexcept
 {
-    const int32_t dtMs  = msDiff(tMs, mFilterT);
-    const float   dt    = dtMs > 0 ? 0.001f * static_cast<float>(dtMs) : 0.001f;
-    const float   xPrev = mX;
+    const int32_t dtMs   = msDiff(tMs, mFilterT);
+    const float   dt     = dtMs > 0 ? 0.001f * static_cast<float>(dtMs) : 0.001f;
+    const float   xPrev  = mX;
+    const float   odoGap = mLastOdo - mFilterOdo;
 
     // Alpha-beta filter, with a gate against one-off jumps along the line.
     const float r    = z - pred;
@@ -954,6 +986,8 @@ float Tracker::advance(float z, float pred, uint32_t tMs, bool gap) noexcept
     mOutliers  = 0;
     mFilterT   = tMs;
     mFilterOdo = mLastOdo;
+    mGapHadFix = false;
+    mGapNoFix  = false;
     mLastZ     = z;
     mHaveZ     = true;
 
@@ -965,6 +999,9 @@ float Tracker::advance(float z, float pred, uint32_t tMs, bool gap) noexcept
         progress = mX - mUmax;
         if (gap && progress > mCfg.maxSpeedMps * dt) {
             progress = mCfg.maxSpeedMps * dt; // no faster than maxSpeedMps over the gap
+        }
+        if (poorSpell && progress > odoGap) {
+            progress = odoGap > 0.0f ? odoGap : 0.0f; // no more than the kernel's distance
         }
         credit(progress);
         mUmax = mX;

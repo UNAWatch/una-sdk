@@ -465,27 +465,33 @@ SpellRun spellRun(Place place, double durS, int spellLap, uint8_t lane, float si
     return out;
 }
 
-// How far the distance on the line may stray from the true distance run
-// since the line started, before a spell of poor HDOP and from 10 s after
-// it. In the spell about half the readings have an HDOP over maxHdop and are
-// not used, so nothing can be credited across a run of them until the next
-// good one, which takes the runner on across the gap: the readings in it are
-// not held to this. Over the four seed sets every run stayed under 22 m.
+// How far the distance on the line may stray from the true distance run:
+// before a spell of poor HDOP, since the line started; from 10 readings
+// after it, since then. In the spell about half the readings have an HDOP
+// over maxHdop and are not used, so nothing can be credited across a run of
+// them until the next good one; over more than maxCrossGapMs the way is the
+// odometer's. Over the four seed sets every run stayed under 16 m.
 constexpr double kSpellLineTolM = 25.0;
+// Over the spell, to 10 readings after it, Track Run's error against Run's
+// (the odometer over the same readings): no worse, give or take the lane
+// line's own noise.
+constexpr double kSpellRunTolM = 15.0;
 
 } // namespace
 
 // Spells of HDOP 3 to 5 for 20 to 60 s on a straight and on a bend, in lap 2
 // (while calibrating) and lap 5 (calibrated), from scratch and on a stored
-// track: the distance never goes down, is back with the distance run after
-// the spell, and calibration still locks (or the stored track stays lined
-// up). A spell of 60 s at 5 m/s with every reading unusable is a gap of
-// 300 m, more than half a lap.
+// track: the distance never goes down, over the spell is no worse than Run's,
+// stays with the distance run away from it, and calibration still locks (or
+// the stored track stays lined up). A spell of 60 s at 5 m/s with every
+// reading unusable is a gap of 300 m, more than half a lap. Over the spell,
+// across the four seed sets: Run +7 to +50 m; Track Run -12 to +36 m, never
+// more than 4 m worse than Run.
 TEST(Hdop, PoorSpellsOnAStraightAndABend)
 {
     const Oval::LaneTable table = Oval::LaneTable::outdoor();
     size_t runs = 0, dropped = 0, spellReadings = 0;
-    std::vector<double> away, inSpell, worst, finalErr;
+    std::vector<double> away, inSpell, worst, finalErr, spellTrackErr, spellRunErr;
     for (Place place : {Place::Straight, Place::Bend}) {
         for (double durS : {20.0, 40.0, 60.0}) {
             for (int spellLap : {2, 5}) {
@@ -517,14 +523,30 @@ TEST(Hdop, PoorSpellsOnAStraightAndABend)
                             EXPECT_EQ(r.finalStage, Oval::Tracker::CalStage::Locked) << what;
                         }
                         const std::vector<double> err = Replay::lineErrors(tr, r);
+                        // Over the spell, to 10 readings after it: Track Run
+                        // against Run.
+                        const size_t settled = s.spellTo + 10;
+                        const StretchErrors e =
+                            stretchErrors(r, s.spellFrom - 1, settled,
+                                          tr.truePhysM[settled] - tr.truePhysM[s.spellFrom - 1]);
+                        spellTrackErr.push_back(e.track);
+                        spellRunErr.push_back(e.run);
+                        std::printf("[ spell    ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
+                        EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kSpellRunTolM)
+                            << what << ": over the spell, worse than Run";
+                        // Away from the spell: before it, the error since the
+                        // line started; after it, the error since `settled`
+                        // (what the spell brought is judged above).
+                        const double base = settled > r.lineAt ? err[settled - r.lineAt - 1] : 0.0;
                         double worstAway = 0.0;
                         size_t worstAt   = 0;
                         for (size_t k = 0; k < err.size(); ++k) {
                             const size_t i = r.lineAt + 1 + k;
-                            const bool   in = i >= s.spellFrom && i < s.spellTo + 10;
-                            (in ? inSpell : away).push_back(std::fabs(err[k]));
-                            if (!in && std::fabs(err[k]) > worstAway) {
-                                worstAway = std::fabs(err[k]);
+                            const bool   in = i >= s.spellFrom && i < settled;
+                            const double x  = std::fabs(i < s.spellFrom ? err[k] : err[k] - base);
+                            (in ? inSpell : away).push_back(x);
+                            if (!in && x > worstAway) {
+                                worstAway = x;
                                 worstAt   = i;
                             }
                         }
@@ -544,6 +566,8 @@ TEST(Hdop, PoorSpellsOnAStraightAndABend)
     std::printf("[ spells   ] %zu Tracker runs (HDOP 3 to 5 for 20 to 60 s): %zu of %zu spell readings over "
                 "HDOP 4 dropped\n",
                 runs, dropped, spellReadings);
+    printStats("over a spell, Track Run error (m)", spellTrackErr);
+    printStats("over a spell, Run error (m)", spellRunErr);
     printStats("|error| on the line, away from spells", away);
     printStats("|error| on the line, in spells + 10 s", inSpell);
     printStats("worst |error| on the line, a run", worst);
