@@ -392,8 +392,9 @@ const TrackRecord* TrackStore::find(uint8_t number) const noexcept
     return &mRecs[number - 1];
 }
 
-const TrackRecord* TrackStore::findNear(double lat, double lon, float* distM, uint8_t skip) const noexcept
+const TrackRecord* TrackStore::findNear(double lat, double lon, float* distM, uint8_t skip, float nearM) const noexcept
 {
+    const double       maxM  = static_cast<double>(nearM >= 0.0f ? nearM : mNearM);
     const TrackRecord* best  = nullptr;
     double             bestD = 0.0;
     for (const TrackRecord& r : mRecs) {
@@ -403,7 +404,7 @@ const TrackRecord* TrackStore::findNear(double lat, double lon, float* distM, ui
         const double dy = (lat - r.lat) * kDegRad * kEarthRadiusM;
         const double dx = wrapLon(lon - r.lon) * kDegRad * kEarthRadiusM * std::cos(0.5 * (lat + r.lat) * kDegRad);
         const double d  = std::sqrt(dx * dx + dy * dy);
-        if (d <= static_cast<double>(mNearM) && (best == nullptr || d < bestD)) {
+        if (d <= maxM && (best == nullptr || d < bestD)) {
             best  = &r;
             bestD = d;
         }
@@ -608,7 +609,7 @@ uint8_t TrackStore::newNumber(uint16_t keep, uint8_t skip) const noexcept
 }
 
 void TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedNumbers, uint8_t n, uint32_t nowS,
-                          Applied* out) noexcept
+                          Applied* out, uint16_t used) noexcept
 {
     // The stored tracks the run used are kept. Each outcome refers to its
     // track as the store was before any of them: one gone by then (forgotten
@@ -624,7 +625,7 @@ void TrackStore::applyRun(const StoreOutcome* outcomes, const uint8_t* suppliedN
         const uint8_t num = suppliedNumbers[i];
         return (num >= 1 && num <= kMaxTracks && (present & (1u << (num - 1))) != 0) ? num : 0;
     };
-    uint16_t keep = 0;
+    uint16_t keep = static_cast<uint16_t>(used & present);
     for (uint8_t i = 0; i < n; ++i) {
         if (supplied(i) != 0) {
             keep = static_cast<uint16_t>(keep | (1u << (supplied(i) - 1)));
@@ -761,6 +762,60 @@ size_t TrackStore::serialise(char* buf, size_t cap) const noexcept
     return o.ok ? o.n : 0;
 }
 
+namespace {
+
+/** The header line's fields into rep: s, n the line (w its first word,
+ *  kHeader). */
+void readHeader(const char* s, size_t n, size_t w, TrackStore::LoadReport& rep) noexcept
+{
+    bool beyond    = false; // a version too large for the report's field: newer all the same
+    bool haveCount = false; // the writer always gives it: without it the file is not whole
+    forEachField(s, n, w, [&](const char* k, size_t kn, const char* v, size_t vn) {
+        uint64_t u = 0;
+        if (same(k, kn, "v") && parseUint(v, vn, 255, u)) {
+            rep.version = static_cast<uint8_t>(u);
+        } else if (same(k, kn, "v") && vn > 0) {
+            // Digits past 255 (any number of them): a later version.
+            bool digits = true;
+            for (size_t i = 0; i < vn; ++i) {
+                digits = digits && isDigit(v[i]);
+            }
+            beyond = beyond || digits;
+        } else if (same(k, kn, "count") && parseUint(v, vn, 255, u)) {
+            rep.expected = static_cast<uint8_t>(u);
+            haveCount    = true;
+        }
+    });
+    rep.headerOk     = (rep.version > 0 && haveCount) || beyond;
+    rep.newerVersion = rep.version > TrackStore::kFormatVersion || beyond;
+}
+
+} // namespace
+
+TrackStore::LoadReport TrackStore::readHeaderOnly(const char* text, size_t len) noexcept
+{
+    LoadReport rep;
+    if (text == nullptr) {
+        return rep;
+    }
+    size_t end = 0;
+    while (end < len && text[end] != '\n') {
+        ++end;
+    }
+    if (end >= len) {
+        return rep; // no whole first line
+    }
+    size_t n = end;
+    if (n > 0 && text[n - 1] == '\r') {
+        --n;
+    }
+    const size_t w = firstWord(text, n);
+    if (same(text, w, kHeader)) {
+        readHeader(text, n, w, rep);
+    }
+    return rep;
+}
+
 TrackStore::LoadReport TrackStore::load(const char* text, size_t len) noexcept
 {
     LoadReport rep;
@@ -796,24 +851,7 @@ TrackStore::LoadReport TrackStore::load(const char* text, size_t len) noexcept
             break;
         }
         if (isFirst && same(s, w, kHeader)) {
-            bool beyond = false; // a version too large for the report's field: newer all the same
-            forEachField(s, n, w, [&](const char* k, size_t kn, const char* v, size_t vn) {
-                uint64_t u = 0;
-                if (same(k, kn, "v") && parseUint(v, vn, 255, u)) {
-                    rep.version = static_cast<uint8_t>(u);
-                } else if (same(k, kn, "v") && vn > 0) {
-                    // Digits past 255 (any number of them): a later version.
-                    bool digits = true;
-                    for (size_t i = 0; i < vn; ++i) {
-                        digits = digits && isDigit(v[i]);
-                    }
-                    beyond = beyond || digits;
-                } else if (same(k, kn, "count") && parseUint(v, vn, 255, u)) {
-                    rep.expected = static_cast<uint8_t>(u);
-                }
-            });
-            rep.headerOk     = rep.version > 0 || beyond;
-            rep.newerVersion = rep.version > kFormatVersion || beyond;
+            readHeader(s, n, w, rep);
             continue;
         }
         if (!same(s, w, kTrack) || n > kMaxLineBytes) {

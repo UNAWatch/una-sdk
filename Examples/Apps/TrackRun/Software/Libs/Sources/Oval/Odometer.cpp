@@ -50,15 +50,17 @@ void Odometer::add(const Sample& s, bool good, Vec2 p, const PauseLog& pauses, b
                 mLastGpsT = s.tMs;
             }
             have = true;
+            if (!good) {
+                mHaveStep = false; // counted to here: a position step starts afresh
+            }
         } else {
+            // The distance's first value: it counts from here, and a position
+            // step since the last good reading is still to count.
             mLastGpsT  = s.tMs;
             mLastMoveT = s.tMs;
         }
         mHaveGps = true;
         mLastGps = s.gpsDistM;
-        if (!good) {
-            mHaveStep = false; // counted to here: a position step starts afresh
-        }
     } else {
         mHaveGps = false;
     }

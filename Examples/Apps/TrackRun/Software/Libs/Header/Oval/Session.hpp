@@ -186,8 +186,15 @@ public:
     uint8_t      visitedCount() const noexcept;
     /** Visits closed in this run whose fit is a new track to save. */
     uint8_t      newTracksSoFar() const noexcept;
+    /** The stored tracks visits in this run used (bit number - 1), the ones
+     *  the visits kept no record of included: none is to be replaced by a
+     *  new track (TrackStore::applyRun()'s keep). */
+    uint16_t     usedStoredTracks() const noexcept { return mUsedStored; }
     /** Points in the ring now (for the buffer check). */
     uint16_t     ringCount() const noexcept { return mRingCount; }
+    /** The local frame the ring is kept in: its origin moves only when the
+     *  runner gets kRecentreM from it. */
+    const LocalFrame& frame() const noexcept { return mFrame; }
     StoreOutcome storeOutcome(uint8_t i, uint8_t& number) const noexcept;
     StoreOutcome storeOutcome(uint8_t& number) const noexcept;
 
@@ -367,6 +374,7 @@ private:
     bool     mHaveEntry    = false;
 
     uint8_t  mFarFixes   = 0;      ///< Good readings in a row beyond the recentre distance (others between pass)
+    Vec2     mFarP;                ///< The latest of them, in the frame
 
     /** The runner's recent pauses, resumes and lane changes, so a replay
      *  (a join noticed, a restart on another stored track) gives its new
@@ -398,7 +406,8 @@ private:
     bool     mAwayFirst   = false; ///< "No lane" on a track: no join until away from known tracks
     uint8_t  mPendingLane = kNoLane; ///< A lane set on the road with no recent good reading: joined at the next
 
-    Visited mVisited[kMaxVisited];
+    Visited  mVisited[kMaxVisited];
+    uint16_t mUsedStored = 0; ///< usedStoredTracks()
 
     // Pre-run fixes
     struct Prime {

@@ -53,6 +53,7 @@ public:
 
 private:
     bool put(size_t len);
+    void deletePending();
     void maybeFlush();
 
     SDK::Kernel&                           mKernel;
@@ -60,6 +61,9 @@ private:
     char     mLine[Run::TraceFormat::kMaxLineBytes + 400] = {}; ///< Room for a store line
     char     mPath[SDK::Interface::IFileSystem::skMaxPathLen] = {};
     bool     mCreated = false; ///< mPath is this run's file, until close()
+    /** A discarded run's trace that could not be deleted: tried again at the
+     *  next open() and discard(), whatever trace is open by then. */
+    char     mPendingDelete[SDK::Interface::IFileSystem::skMaxPathLen] = {};
     uint32_t mLastFlush = 0;
     uint32_t mRows      = 0;
     Run::TraceFormat::Row mPre[kPreRows];

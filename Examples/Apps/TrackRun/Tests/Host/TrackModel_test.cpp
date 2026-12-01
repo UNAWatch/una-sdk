@@ -85,6 +85,11 @@ TEST(TrackModel, LateralOffsetIsSignedOutward)
         const Vec2 b  = m.pointAt(tau, 0.3f, 1.0f);
         EXPECT_NEAR(b.x - a.x, n.x, 1e-3f);
         EXPECT_NEAR(b.y - a.y, n.y, 1e-3f);
+        // Outward, checked apart from the three above: further from the
+        // track's centre, on the straights and the bends alike.
+        const Vec2 c = m.centre();
+        EXPECT_GT(length(m.pointAt(tau, 1.42f, 2.0f) - c), length(m.pointAt(tau, 1.42f) - c) + 0.5f)
+            << "tau " << tau;
     }
 }
 

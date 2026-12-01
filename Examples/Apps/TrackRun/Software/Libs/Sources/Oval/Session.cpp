@@ -71,6 +71,9 @@ constexpr float kEntryLegS = 4.0f;
 constexpr float kEntryLateS = 6.0f;
 /** Readings in a row beyond kRecentreM before the frame moves. */
 constexpr uint8_t kRecentreReadings = 3;
+/** ...each within this of the one before: wild fixes scatter, a runner
+ *  far away moves a few metres a reading. */
+constexpr float kRecentreAgreeM = 100.0f;
 
 inline int16_t toDm(float m) noexcept
 {
@@ -183,6 +186,7 @@ void Session::clearRun() noexcept
     for (Visited& v : mVisited) {
         v = Visited();
     }
+    mUsedStored = 0;
 
     mRingSeq   = 0;
     mRingCount = 0;
@@ -274,7 +278,7 @@ bool Session::start(uint32_t tMs, uint8_t lane, const LaneTable& table, const Tr
     }
     double     lat = 0.0, lon = 0.0;
     const bool primed = primedPositionAt(tMs, lat, lon);
-    const TrackRecord* rec = (lane != kNoLane && store != nullptr && primed) ? store->findNear(lat, lon) : nullptr;
+    const TrackRecord* rec = (lane != kNoLane && store != nullptr && primed) ? store->findNear(lat, lon, nullptr, 0, cfg().storeNearM) : nullptr;
     TrackModel stored;
     if (rec != nullptr) {
         stored = rec->model();
@@ -513,6 +517,10 @@ Session::Events Session::update(const Sample& s) noexcept
             // readings; one reading there, or two, is a fix gone wild, and is
             // not used (recentring on it would pull every ring point to the
             // edge of the frame).
+            if (mFarFixes > 0 && length(p - mFarP) > kRecentreAgreeM) {
+                mFarFixes = 0; // not where the last far fix was: count from this one
+            }
+            mFarP = p;
             if (++mFarFixes < kRecentreReadings) {
                 good = false;
                 wild = true;
@@ -626,9 +634,12 @@ void Session::recentre(double lat, double lon) noexcept
     mFrame.setOrigin(lat, lon);
     const float dx = std::round(d.x * 10.0f);
     const float dy = std::round(d.y * 10.0f);
-    for (uint16_t i = 0; i < kRingPoints; ++i) {
-        mRing[i].x = toDm(0.1f * (static_cast<float>(mRing[i].x) - dx));
-        mRing[i].y = toDm(0.1f * (static_cast<float>(mRing[i].y) - dy));
+    for (uint16_t k = 0; k < mRingCount; ++k) {
+        // The points kept, newest first (the slots not yet written hold
+        // nothing).
+        RingPoint& r = mRing[(mRingSeq - 1u - k) % kRingPoints];
+        r.x = toDm(0.1f * (static_cast<float>(r.x) - dx));
+        r.y = toDm(0.1f * (static_cast<float>(r.y) - dy));
     }
     mSegStartP  = mSegStartP - d;
     mEntry.p    = mEntry.p - d;
@@ -1087,7 +1098,7 @@ bool Session::restartOther(const Sample& s, bool added, Events& ev) noexcept
     }
     double lat = 0.0, lon = 0.0;
     mFrame.toLatLon(mSegStartP, lat, lon);
-    const TrackRecord* rec = mStore->findNear(lat, lon, nullptr, mTrackNumber);
+    const TrackRecord* rec = mStore->findNear(lat, lon, nullptr, mTrackNumber, cfg().storeNearM);
     if (rec == nullptr) {
         return false;
     }
@@ -1458,6 +1469,10 @@ void Session::endVisit(float trackM) noexcept
         }
     }
     o.lane = T.lane();
+    if (number >= 1 && number <= TrackStore::kMaxTracks) {
+        // Kept even if the visit's record is not (only kMaxVisited are).
+        mUsedStored = static_cast<uint16_t>(mUsedStored | (1u << (number - 1)));
+    }
 
     // The model for a rejoin: the one in use, lined up with today's GPS.
     TrackModel m;

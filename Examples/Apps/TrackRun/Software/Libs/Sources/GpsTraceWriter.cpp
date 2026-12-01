@@ -45,6 +45,7 @@ bool GpsTraceWriter::open(const char* fitPath, uint32_t startMs, uint8_t lane, c
                           const char* storeText, size_t storeLen, float hdopScale)
 {
     close();
+    deletePending();
     mRows = 0;
     // Activity/YYYYMM/activity_<stamp>.fit -> Activity/YYYYMM/trace_<stamp>.csv
     const char* slash = fitPath != nullptr ? std::strrchr(fitPath, '/') : nullptr;
@@ -159,12 +160,25 @@ void GpsTraceWriter::discard()
         mFile->close();
         mFile.reset();
     }
+    deletePending();
     if (mCreated) {
+        mCreated = false;
         if (mKernel.fs.remove(mPath)) {
             LOG_INFO("GPS trace deleted with the run\n");
-            mCreated = false;
+        } else if (mPendingDelete[0] == '\0') {
+            // Kept apart from mPath, which the next run's trace takes.
+            std::memcpy(mPendingDelete, mPath, sizeof(mPendingDelete));
+            LOG_WARNING("GPS trace [%s] not deleted: tried again at the next start or discard\n", mPath);
         } else {
-            LOG_WARNING("GPS trace [%s] not deleted: tried again at the next discard\n", mPath);
+            LOG_WARNING("GPS trace [%s] not deleted, and another still to delete: left\n", mPath);
         }
+    }
+}
+
+void GpsTraceWriter::deletePending()
+{
+    if (mPendingDelete[0] != '\0' && mKernel.fs.remove(mPendingDelete)) {
+        LOG_INFO("GPS trace [%s] of a discarded run deleted\n", mPendingDelete);
+        mPendingDelete[0] = '\0';
     }
 }
