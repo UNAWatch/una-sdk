@@ -306,6 +306,26 @@ TEST(TrackStore, ARunsNewTrackDoesNotTakeATrackItUsedWithNoOutcomeLeft)
     EXPECT_EQ(st.newNumber(used, 0), 3) << "the preview keeps it too";
 }
 
+TEST(TrackStore, AStoredTrackLeftBeforeItWasLinedUpCountsAsUsed)
+{
+    // The run's visit to Track 3 ended before the track was lined up: its
+    // outcome is None, but the run used it. It is touched (a use at the
+    // run's time), and the store is reported changed so it is saved.
+    TrackStore st;
+    for (int i = 0; i < 4; ++i) {
+        st.saveNew(modelEast(1000.0 * i), FitQuality(), 1000u + i);
+    }
+    StoreOutcome o[1];
+    o[0].kind                = StoreOutcome::Kind::None;
+    const uint8_t numbers[1] = {3};
+    const uint16_t usesBefore = st.find(3)->uses;
+    TrackStore::Applied a[1];
+    EXPECT_TRUE(st.applyRun(o, numbers, 1, 6000u, a, 1u << 2));
+    EXPECT_EQ(st.find(3)->lastUsedS, 6000u);
+    EXPECT_EQ(st.find(3)->uses, usesBefore + 1);
+    EXPECT_EQ(st.find(2)->lastUsedS, 1001u) << "a track the run did not use is left";
+}
+
 TEST(TrackStore, ARunsNewTrackDoesNotTakeTheTrackItUsedWithTheClockNotSet)
 {
     // As above, with the watch clock not set: every date is 0, Track 1 is
