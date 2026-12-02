@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -32,7 +33,8 @@ struct Out {
 /// each reading, and a 1 Hz tick at each reading's time with the barometer
 /// from baroAltM (or none).
 Out drive(const TraceGen::Trace& tr, Run::TrackSource& src, const Oval::TrackStore* store = nullptr,
-          const std::vector<float>* baroAltM = nullptr)
+          const std::vector<float>* baroAltM = nullptr,
+          const std::function<void(size_t, Run::TrackSource&)>& afterTick = nullptr)
 {
     Out o;
     for (size_t i = 0; i < tr.startIndex; ++i) {
@@ -78,6 +80,9 @@ Out drive(const TraceGen::Trace& tr, Run::TrackSource& src, const Oval::TrackSto
             o.maxSpeedMps = std::max(o.maxSpeedMps, src.speedMps());
             float alt = NAN;
             o.altM.push_back(src.altitude(alt) ? alt : NAN);
+            if (afterTick) {
+                afterTick(i, src);
+            }
         }
     }
     src.finish();
@@ -238,6 +243,45 @@ TEST(TrackSource, TheElevationIsHeldOnATrack)
     }
     EXPECT_GT(held, o.altM.size() / 2) << "held for most of the run";
     EXPECT_LT(o.ascentM, 3.0f) << "the barometer's wander is not climbing on a track";
+}
+
+TEST(TrackSource, ALapSavedBeforeTheElevationIsHeldKeepsItsClimb)
+{
+    // A slope up to the track and a new track: the climb since the join is
+    // backed out when the hold begins, at the lock. A lap saved between the
+    // join and the hold holds some of that climb, and cannot give it back:
+    // the back-out stops there, so the laps add up to the run's ascent.
+    TraceGen::Generator g(TraceGen::Track(), OvalTest::noisy(1.5f), 9);
+    g.begin(0.0f, 2);
+    g.runLaps(4.0, SessionTest::jog(4.0f));
+    const TraceGen::Trace tr = g.finish();
+    std::vector<float> baro(tr.samples.size());
+    for (size_t i = 0; i < baro.size(); ++i) {
+        baro[i] = 50.0f + 0.1f * static_cast<float>(i);
+    }
+    static Run::TrackSource src;
+    size_t holdAt = SIZE_MAX;
+    src = Run::TrackSource();
+    (void)drive(tr, src, nullptr, &baro, [&](size_t i, Run::TrackSource& s) {
+        if (holdAt == SIZE_MAX && s.session().holdElevation()) {
+            holdAt = i;
+        }
+    });
+    ASSERT_NE(holdAt, SIZE_MAX);
+    ASSERT_GT(holdAt, tr.startIndex + 20u);
+
+    // The lap ends ten readings before the hold.
+    float lapAsc = -1.0f;
+    src = Run::TrackSource();
+    const Out o = drive(tr, src, nullptr, &baro, [&](size_t i, Run::TrackSource& s) {
+        if (i == holdAt - 10u) {
+            lapAsc = s.ascentM();
+            s.lapsHold(s.ascentM(), s.descentM());
+        }
+    });
+    ASSERT_GT(lapAsc, 1.0f) << "the lap climbed";
+    EXPECT_GE(o.ascentM, lapAsc) << "the run's ascent holds the saved lap's";
+    EXPECT_LT(o.ascentM, lapAsc + 3.0f) << "the climb after the lap is backed out";
 }
 
 TEST(TrackSource, TheStartScreenFindsAStoredTrack)
