@@ -96,11 +96,10 @@ struct Config {
 
     /** Calibration takes points only while the runner is moving on at least
      *  this, on two readings in a row: the mean of the newest five of the
-     *  last 16 readings (half of them, from six, just after Start or a
-     *  resume) at least this times their time apart from the mean of the
-     *  oldest five. Standing at the line, the noise
-     *  would otherwise sweep round its own centre and count as laps.
-     *  Walking clears it. */
+     *  last 16 readings at least this times their time apart from the mean
+     *  of the oldest five, from the tenth reading after Start or a resume.
+     *  Standing at the line, the noise would otherwise sweep round its own
+     *  centre and count as laps. Walking clears it. */
     float calMovingMps = 1.0f;
 
     /** Readings further apart than this are a gap: the runner went on at

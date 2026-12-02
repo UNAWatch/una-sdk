@@ -259,7 +259,8 @@ public:
 private:
     /** A recent reading, for the speed along the line when the filter
      *  starts (recentSpeed) and for whether the runner is moving on
-     *  (movingOn). Calibration takes it once the runner is (fed). */
+     *  (movingOn). Calibration takes it once the runner is (fed), or
+     *  passes it over, taken off the line of a confirmed stored track. */
     struct Recent {
         uint32_t tMs  = 0;
         Vec2     p;
@@ -268,6 +269,9 @@ private:
         bool     fed  = false;
     };
     static constexpr uint8_t kRecent = 16;
+    /** How many of the newest and of the oldest of them movingOn() takes the
+     *  mean of. It judges only a full window of twice as many. */
+    static constexpr uint8_t kMovingEnds = 5;
     /** How many of them recentSpeed() fits, at most. */
     static constexpr uint8_t kSpeedReadings = 8;
 
