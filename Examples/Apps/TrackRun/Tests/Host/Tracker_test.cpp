@@ -2084,3 +2084,51 @@ TEST(Tracker, DISABLED_TuneFilter)
         }
     }
 }
+TEST(Tracker, StandingAtTheLineAfterStartIsNotTakenForLaps)
+{
+    // The runner presses Start and waits at the line for five minutes. The
+    // noise of the readings goes every way round where they stand and would
+    // sweep round the calibration's centre like laps, each fit failing,
+    // until the track was rejected: only readings taken moving on count.
+    // Walking laps still calibrate.
+    struct Case {
+        float  sigmaM;
+        double standS;
+        float  mps;
+        double laps;
+    };
+    const Case cases[] = {{3.0f, 300.0, 5.0f, 6.0}, {4.0f, 300.0, 5.0f, 6.0}, {5.0f, 600.0, 5.0f, 6.0},
+                          {4.0f, 0.0, 1.4f, 3.0}, {4.0f, 300.0, 1.4f, 3.0}};
+    for (const Case& c : cases) {
+        for (uint32_t seed = 1; seed <= 10; ++seed) {
+            Generator g(TraceGen::Track(), noisy(c.sigmaM), seed);
+            g.begin(0.1f, 1);
+            if (c.standS > 0.0) {
+                g.stand(c.standS);
+            }
+            g.runLaps(c.laps, steady(c.mps));
+            const Trace tr = g.finish();
+            const Replay::TrackerResult r = Replay::runTracker(tr);
+            EXPECT_EQ(r.finalStage, Tracker::CalStage::Locked)
+                << "noise " << c.sigmaM << " m, standing " << c.standS << " s, " << c.mps << " m/s, seed " << seed;
+        }
+    }
+}
+
+TEST(Tracker, StandingAtTheLineOfAStoredTrackKeepsIt)
+{
+    // As above on a stored track: the readings standing at the line neither
+    // line it up nor turn it, and the visit keeps it.
+    for (uint32_t seed = 1; seed <= 40; ++seed) {
+        const TraceGen::Track track;
+        const Oval::TrackModel stored = Replay::truthModel(track);
+        Generator g(track, noisy(3.0f), 100u + seed);
+        g.begin(0.1f, 1);
+        g.stand(120.0 + 3.0 * static_cast<double>(seed));
+        g.runLaps(4.0, steady(5.0f));
+        const Trace tr = g.finish();
+        const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), Oval::Config(), &stored);
+        EXPECT_NE(r.outcome.kind, Oval::StoreOutcome::Kind::New) << "seed " << seed;
+        EXPECT_NE(r.outcome.kind, Oval::StoreOutcome::Kind::Replaced) << "seed " << seed;
+    }
+}

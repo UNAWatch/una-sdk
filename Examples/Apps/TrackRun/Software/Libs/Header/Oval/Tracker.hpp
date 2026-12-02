@@ -257,13 +257,19 @@ public:
     const Calibrator& calibrator() const noexcept { return mCal; }
 
 private:
-    /** A recent position, for the speed along the line when the filter
-     *  starts (recentSpeed). */
+    /** A recent reading, for the speed along the line when the filter
+     *  starts (recentSpeed) and for whether the runner is moving on
+     *  (movingOn). Calibration takes it once the runner is (fed). */
     struct Recent {
-        uint32_t tMs = 0;
+        uint32_t tMs  = 0;
         Vec2     p;
+        float    altM = 0.0f;
+        float    hdop = -1.0f;
+        bool     fed  = false;
     };
-    static constexpr uint8_t kRecent = 8;
+    static constexpr uint8_t kRecent = 16;
+    /** How many of them recentSpeed() fits, at most. */
+    static constexpr uint8_t kSpeedReadings = 8;
 
     void clearRun() noexcept;
     bool isGood(const Sample& s) const noexcept;
@@ -281,6 +287,8 @@ private:
     void  beginLine(float pos, uint32_t tMs) noexcept;
     void  endLine() noexcept;
     float recentSpeed(uint32_t tMs) const noexcept;
+    bool  movingOn() const noexcept;
+    void  feedCalibration(uint32_t tMs, Events& ev) noexcept;
     void  anchor(float pos, uint32_t tMs, float allowM) noexcept;
     void  rebaseModel(const TrackModel& next, Vec2 nextDrift) noexcept;
     void  lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept;
@@ -351,6 +359,7 @@ private:
     Recent   mRecent[kRecent];
     uint8_t  mRecentHead  = 0;
     uint8_t  mRecentCount = 0;
+    bool     mWasMoving   = false; // the last reading showed the runner moving on
 
     // On the line
     bool     mPlaced     = false; ///< A supplied model has been placed in the frame
