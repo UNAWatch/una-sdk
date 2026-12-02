@@ -16,6 +16,8 @@
 namespace
 {
 constexpr uint32_t kDismissMs = 5000;
+/// A hold of Lap under way at kDismissMs: looked at again after this.
+constexpr uint32_t kHoldCheckMs = 100;
 
 // The delta chip, under the pace, inside the round screen at its corners.
 constexpr int32_t kChipX = 60;
@@ -116,6 +118,13 @@ void TrackLapScreen::dismissCb(lv_timer_t* t)
 {
     auto* self = static_cast<TrackLapScreen*>(lv_timer_get_user_data(t));
     self->mDismiss = nullptr;   // one-shot: LVGL deletes the timer after this call
+    if (self->mLaneHold.pending()) {
+        // A hold of Lap under way: the lap waits for it (the picker opens
+        // from here), and goes once it is let go of early.
+        self->mDismiss = lv_timer_create(&TrackLapScreen::dismissCb, kHoldCheckMs, self);
+        lv_timer_set_repeat_count(self->mDismiss, 1);
+        return;
+    }
     ScreenManager::instance().goTo(self->mModel.isLapFromPauseMenu() ? ScreenId::TrackAction
                                                                       : ScreenId::Track);
 }
