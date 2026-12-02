@@ -402,7 +402,10 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
     // Config::calMovingMps.
     if (good && !mPaused) {
         const bool moving = movingOn();
-        if (moving && mWasMoving && (!mOff || storedUnconfirmed()) && !mCal.isFinal()) {
+        if (mOff && !storedUnconfirmed()) {
+            // Not one to collect, here or when the runner moves back on.
+            mRecent[(mRecentHead + kRecent - 1u) % kRecent].fed = true;
+        } else if (moving && mWasMoving && !mCal.isFinal()) {
             feedCalibration(s.tMs, ev);
         }
         mWasMoving = moving;
@@ -556,14 +559,15 @@ float Tracker::nearest(float pos, float ref) const noexcept
 
 bool Tracker::movingOn() const noexcept
 {
-    // The mean of the newest readings against the mean of the oldest (five
-    // each, fewer just after Start or a resume): noise goes every way and
-    // the means take most of it out, while running keeps on one way, so a
-    // runner standing still does not seem to move on.
-    if (mRecentCount < 6u) {
+    // The mean of the newest five readings against the mean of the oldest
+    // five: noise goes every way and the means take most of it out, while
+    // running keeps on one way, so a runner standing still does not seem to
+    // move on. Fewer readings, just after Start or a resume, leave too much
+    // of the noise in the means, so the check waits for ten.
+    if (mRecentCount < 2u * kMovingEnds) {
         return false;
     }
-    const uint8_t ends = mRecentCount >= 10u ? 5u : static_cast<uint8_t>(mRecentCount / 2u);
+    const uint8_t ends = kMovingEnds;
     const Recent& first = mRecent[(mRecentHead + kRecent - mRecentCount) % kRecent];
     Vec2  a{0.0f, 0.0f};
     Vec2  b{0.0f, 0.0f};

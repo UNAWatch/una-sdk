@@ -2111,6 +2111,9 @@ TEST(Tracker, StandingAtTheLineAfterStartIsNotTakenForLaps)
             const Replay::TrackerResult r = Replay::runTracker(tr);
             EXPECT_EQ(r.finalStage, Tracker::CalStage::Locked)
                 << "noise " << c.sigmaM << " m, standing " << c.standS << " s, " << c.mps << " m/s, seed " << seed;
+            // Locked by the running, not during the stand.
+            EXPECT_GT(r.lockedAt, sampleAtS(tr, c.standS))
+                << "noise " << c.sigmaM << " m, standing " << c.standS << " s, " << c.mps << " m/s, seed " << seed;
         }
     }
 }
@@ -2118,17 +2121,74 @@ TEST(Tracker, StandingAtTheLineAfterStartIsNotTakenForLaps)
 TEST(Tracker, StandingAtTheLineOfAStoredTrackKeepsIt)
 {
     // As above on a stored track: the readings standing at the line neither
-    // line it up nor turn it, and the visit keeps it.
+    // line it up nor turn it, and the visit keeps it. They are rarely
+    // collected, in the first readings after Start too, where a mean of few
+    // readings would leave much of the noise in: lined up on them, the line
+    // could be placed far from the runner.
+    int standsCollected = 0;
     for (uint32_t seed = 1; seed <= 40; ++seed) {
         const TraceGen::Track track;
         const Oval::TrackModel stored = Replay::truthModel(track);
         Generator g(track, noisy(3.0f), 100u + seed);
         g.begin(0.1f, 1);
-        g.stand(120.0 + 3.0 * static_cast<double>(seed));
-        g.runLaps(4.0, steady(5.0f));
+        const double standS = 120.0 + 7.0 * static_cast<double>(seed);
+        g.stand(standS);
+        g.runLaps(6.0, steady(5.0f));
         const Trace tr = g.finish();
-        const Replay::TrackerResult r = Replay::runTracker(tr, LaneTable::outdoor(), Oval::Config(), &stored);
-        EXPECT_NE(r.outcome.kind, Oval::StoreOutcome::Kind::New) << "seed " << seed;
-        EXPECT_NE(r.outcome.kind, Oval::StoreOutcome::Kind::Replaced) << "seed " << seed;
+        const size_t standEnd = sampleAtS(tr, standS);
+        uint16_t standPoints = 0;
+        const Replay::TrackerResult r =
+            Replay::runTracker(tr, LaneTable::outdoor(), Oval::Config(), &stored, [&](size_t i, Tracker& t) {
+                if (i < standEnd) {
+                    standPoints = t.calibrator().pointCount();
+                }
+            });
+        if (standPoints > 0u) {
+            ++standsCollected;
+            std::printf("[ stand    ] seed %u: %u points of the stand collected\n", seed, standPoints);
+        }
+        EXPECT_TRUE(r.outcome.kind == Oval::StoreOutcome::Kind::Unchanged ||
+                    r.outcome.kind == Oval::StoreOutcome::Kind::Updated)
+            << "seed " << seed;
+        EXPECT_NEAR(finalLineError(tr, r), 0.0, 25.0) << "seed " << seed;
+    }
+    EXPECT_LE(standsCollected, 2) << "runs that collected readings of the stand";
+}
+
+TEST(Tracker, ReadingsOffTheLineOfAConfirmedTrackAreNotCollectedOnTheWayBack)
+{
+    // On a stored track the visit has confirmed, readings taken off its line
+    // are not collected. They stay among the recent readings, and the
+    // runner moving on when back on the line collects those not yet taken:
+    // not the ones from off the line, so each reading adds one point at most.
+    const TraceGen::Track track;
+    const Oval::TrackModel stored = Replay::truthModel(track);
+    for (uint32_t seed = 1; seed <= 20; ++seed) {
+        Generator g(track, noisy(3.0f), seed);
+        g.begin(0.05f, 1);
+        g.runLaps(2.3, steady(4.0f));
+        const double detourS = g.secondsSinceStart();
+        g.detour(40.0f, 3.0f);
+        g.runLaps(1.0, steady(4.0f));
+        const Trace tr = g.finish();
+        const size_t detourAt = sampleAtS(tr, detourS);
+        bool confirmed = false;
+        bool wasOff    = false;
+        int  points    = 0;
+        int  mostAdded = 0;
+        Replay::runTracker(tr, LaneTable::outdoor(), Oval::Config(), &stored, [&](size_t i, Tracker& t) {
+            const int now = t.calibrator().pointCount();
+            if (i == detourAt) {
+                confirmed = !t.storedUnconfirmed();
+            }
+            if (i > detourAt) {
+                mostAdded = std::max(mostAdded, now - points);
+            }
+            wasOff = wasOff || t.isOffTrack();
+            points = now;
+        });
+        ASSERT_TRUE(confirmed) << "the visit confirmed the track before the detour, seed " << seed;
+        ASSERT_TRUE(wasOff) << "the detour took the runner off the line, seed " << seed;
+        EXPECT_LE(mostAdded, 1) << "seed " << seed;
     }
 }
