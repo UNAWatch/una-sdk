@@ -1283,6 +1283,7 @@ void Service::saveLap(const LapEnd& end, float autoLapDistanceM)
     fitLap.descent   = lapDesc > 0.0f ? lapDesc : 0.0f;
     mLapAscentM      = mTrackSrc.ascentM();
     mLapDescentM     = mTrackSrc.descentM();
+    mTrackSrc.lapsHold(mLapAscentM, mLapDescentM);
 
     fitLap.wktStepIndex = end.wktStepIndex;
     fitLap.intensity    = end.intensity;

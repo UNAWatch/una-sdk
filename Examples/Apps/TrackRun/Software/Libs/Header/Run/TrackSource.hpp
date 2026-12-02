@@ -106,6 +106,14 @@ public:
     /** Stop. The Session's store outcomes are then ready. */
     void finish() noexcept;
 
+    /** The ascent and descent the laps saved so far hold: climb backed out
+     *  for a join found late stops there, so the laps add up to the run. */
+    void lapsHold(float ascentM, float descentM) noexcept
+    {
+        mLapsAsc  = ascentM;
+        mLapsDesc = descentM;
+    }
+
     // -- Outputs --------------------------------------------------------------
     bool        running() const noexcept { return mRunning; }
     float       totalM() const noexcept { return mSession.totalDistanceM(); }
@@ -147,6 +155,8 @@ private:
     float mLastBaroDesc = 0.0f;
     float mEffAsc       = 0.0f;
     float mEffDesc      = 0.0f;
+    float mLapsAsc      = 0.0f; ///< lapsHold()
+    float mLapsDesc     = 0.0f;
 };
 
 } // namespace Run

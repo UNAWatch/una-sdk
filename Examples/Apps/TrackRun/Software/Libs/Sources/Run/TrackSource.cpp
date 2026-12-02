@@ -5,6 +5,7 @@
 
 #include "Run/TrackSource.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Run {
@@ -65,6 +66,8 @@ bool TrackSource::start(uint32_t tMs, uint8_t lane, const Oval::LaneTable& table
     mHaveBaro  = false;
     mEffAsc    = 0.0f;
     mEffDesc   = 0.0f;
+    mLapsAsc   = 0.0f;
+    mLapsDesc  = 0.0f;
     return true;
 }
 
@@ -186,7 +189,8 @@ void TrackSource::elevation(const Baro& baro) noexcept
     }
     if (hold && !mHeld) {
         // Held at the barometric altitude where the runner joined the track,
-        // and any climb since a join found late is backed out.
+        // and any climb since a join found late is backed out, all but what
+        // laps already saved hold.
         mHeld      = true;
         mHeldValid = false;
         float asc = 0.0f, desc = 0.0f, alt = 0.0f;
@@ -194,8 +198,8 @@ void TrackSource::elevation(const Baro& baro) noexcept
         if (mTicks.since(from, asc, desc, alt) && std::isfinite(alt)) {
             mHeldAlt   = alt;
             mHeldValid = true;
-            mEffAsc    = mEffAsc > asc ? mEffAsc - asc : 0.0f;
-            mEffDesc   = mEffDesc > desc ? mEffDesc - desc : 0.0f;
+            mEffAsc    = std::max(mEffAsc - asc, std::min(mLapsAsc, mEffAsc));
+            mEffDesc   = std::max(mEffDesc - desc, std::min(mLapsDesc, mEffDesc));
             mTicks.flattenFrom(from, alt);
         } else if (mHaveBaro) {
             mHeldAlt   = mBaroAlt;
