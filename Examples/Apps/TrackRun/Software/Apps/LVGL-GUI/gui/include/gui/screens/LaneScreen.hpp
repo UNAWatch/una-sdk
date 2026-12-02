@@ -30,6 +30,8 @@ public:
 
     void onShow() override;
     void onKey(uint8_t code) override;
+    /// Before the run, as the other screens before it: the app exits.
+    void onIdleTimeout() override;
 
 protected:
     void build() override;

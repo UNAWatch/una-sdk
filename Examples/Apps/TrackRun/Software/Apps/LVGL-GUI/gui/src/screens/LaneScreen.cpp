@@ -62,6 +62,13 @@ void LaneScreen::idleCb(lv_timer_t* t)
     self->back();
 }
 
+void LaneScreen::onIdleTimeout()
+{
+    if (mModel.laneFrom() == Model::LaneFrom::Start) {
+        mModel.exitApp();
+    }
+}
+
 void LaneScreen::back()
 {
     switch (mModel.laneFrom()) {
