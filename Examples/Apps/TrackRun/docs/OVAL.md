@@ -146,6 +146,8 @@ The Tracker fits the track's shape and position to the GPS trace, then places re
 
 **Collecting.** Good fixes, in the Tracker's frame, are stored when the runner is `calSpacingM` (3 m) from the last stored point. A point is 6 bytes: decimetres as `int16`, the lane the runner had set, and its HDOP in twentieths. The buffer holds 512; when it fills, every other point is dropped and the spacing doubles, so it stays spread over the whole run. Points are not collected while paused, or while the runner is off the track, except on a stored track still to be confirmed (section 7.2). Collecting stops once the fit is locked or rejected.
 
+Only readings taken while the runner moves on count. The Tracker keeps its last 16 good readings and compares the mean position of the newest five with that of the oldest five (half the readings each, from six readings after Start or a resume). The runner is moving on when the means are at least `calMovingMps` (1 m/s) times their time apart, on two readings in a row. The noise of a runner standing still goes every way and the means take most of it out, while running keeps on one way. When the runner moves on, the readings in that window not yet taken are collected too, oldest first, so collecting starts where the running did. Without this, a runner who waits at the line after Start leaves a cluster of points whose noise sweeps round the calibration's centre like laps: each fit fails on the cluster, and the track is rejected at `calRejectLaps`. In `Tracker.StandingAtTheLineAfterStartIsNotTakenForLaps`, 300 s standing at 3 or 4 m noise or 600 s at 5 m, then 6 laps, locks in every run, as do walking laps at 1.4 m/s; on a stored track, `Tracker.StandingAtTheLineOfAStoredTrackKeepsIt` keeps the track after a stand of 2 to 4 minutes in all 40 runs.
+
 **Coverage.** Every 8 points, the angle the points sweep round their centroid is summed. A closed loop adds a full turn whatever its shape; jogging back and forth cancels. A lap of coverage is a full turn with all of 36 angle bins visited. Its sign gives the running direction.
 
 **The fit.** Each time coverage completes another lap, the template is fitted. Unknowns: centre x and y, heading, R, and the runner's mean distance outside their lane line.
@@ -524,6 +526,7 @@ Every threshold the service can tune is in `Oval::Config`, so replayed traces ca
 | `primeWindowMs` | 5 s | Pre-run fixes this recent are averaged to look up a stored track at Start |
 | `maxSpeedMps` | 12 m/s | A step of GPS distance faster than this is cut to it; also caps the filter's speed, the credit after a resume, and half of it widens the outlier gate per second |
 | `calSpacingM` | 3 m | Calibration point spacing; doubles when the buffer is thinned |
+| `calMovingMps` | 1 m/s | Calibration takes only readings taken moving on at least this (section 6.2) |
 | `calRejectLaps` | 3 | From this lap of coverage on, a fit that fails the checks rejects the track; before it, the fit waits for the next lap |
 | `calVisitLaps` | 3 | On a stored track the visit's fit locks only from this lap of coverage on; a fit that passes before is a check |
 | `fitRadiusMinM`, `fitRadiusMaxM` | 32.5, 39.75 m | Search range for R; a fit on its edge is rejected |
@@ -566,7 +569,7 @@ The host tests are in `Tests/Host/`; how to build and run them is in [README.md]
 |---|---|
 | `LaneTable_test`, `LocalFrame_test`, `TrackModel_test` | Lane lengths and lines; the projection; the model's geometry |
 | `Calibrator_test` | Calibration accuracy, rejection of non-standard shapes and its margins, lane changes during calibration, the cost of an R error |
-| `Tracker_test` | The Tracker: the line from scratch and on a stored model, its error across noise, lane changes, leaving and rejoining, drift, standing and jogging, pauses |
+| `Tracker_test` | The Tracker: the line from scratch and on a stored model, its error across noise, lane changes, leaving and rejoining, drift, standing and jogging, standing at the line after Start, pauses |
 | `TrackerSweep_test` | Randomised Tracker runs (section 12.4) |
 | `ReturnVisit_test` | Lining up, running direction, blending, replacing, wrong picks, a run that never locks, the primed position |
 | `NeighbourSweep_test` | A turned neighbour picked by mistake (section 12.4), and the update's cost (`TRACKRUN_BENCH=1`) |

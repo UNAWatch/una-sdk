@@ -126,6 +126,7 @@ void Tracker::clearRun() noexcept
     mLastP       = Vec2();
     mRecentHead  = 0;
     mRecentCount = 0;
+    mWasMoving   = false;
     mHdop        = -1.0f;
 
     mPlaced     = false;
@@ -295,6 +296,7 @@ void Tracker::resume(uint32_t tMs) noexcept
     mNeedAnchor = mLine;
     mHaveDirP   = false;
     mRecentCount = 0; // the speed is judged afresh from the resume
+    mWasMoving   = false;
 }
 
 bool Tracker::setLane(uint8_t lane) noexcept
@@ -375,8 +377,9 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
         mHaveLastP = true;
     }
     if (good && !mPaused) {
-        // The positions recentSpeed() fits: running, not the pause.
-        mRecent[mRecentHead] = Recent{s.tMs, p};
+        // The readings recentSpeed() fits and movingOn() judges: running,
+        // not the pause.
+        mRecent[mRecentHead] = Recent{s.tMs, p, s.altM, s.hdop, false};
         mRecentHead = static_cast<uint8_t>((mRecentHead + 1u) % kRecent);
         if (mRecentCount < kRecent) {
             ++mRecentCount;
@@ -395,9 +398,14 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
     // While the stored track is still to be confirmed, being off its line
     // says as much about the stored track as about the runner (a neighbour
     // turned from this one), so the points are kept: the turn test and the
-    // visit's first fit need them.
-    if (good && !mPaused && (!mOff || storedUnconfirmed()) && !mCal.isFinal()) {
-        onCalibration(mCal.add(p, mLane, s.altM, s.hdop), s.tMs, ev);
+    // visit's first fit need them. Only readings taken moving on count: see
+    // Config::calMovingMps.
+    if (good && !mPaused) {
+        const bool moving = movingOn();
+        if (moving && mWasMoving && (!mOff || storedUnconfirmed()) && !mCal.isFinal()) {
+            feedCalibration(s.tMs, ev);
+        }
+        mWasMoving = moving;
     }
     // Lining a stored track up with the day's GPS, from those points.
     if (mAlign.aligning && mPlaced && mCal.pointCount() != mAlignPts) {
@@ -546,6 +554,55 @@ float Tracker::nearest(float pos, float ref) const noexcept
     return pos + std::floor((ref - pos) / len + 0.5f) * len;
 }
 
+bool Tracker::movingOn() const noexcept
+{
+    // The mean of the newest readings against the mean of the oldest (five
+    // each, fewer just after Start or a resume): noise goes every way and
+    // the means take most of it out, while running keeps on one way, so a
+    // runner standing still does not seem to move on.
+    if (mRecentCount < 6u) {
+        return false;
+    }
+    const uint8_t ends = mRecentCount >= 10u ? 5u : static_cast<uint8_t>(mRecentCount / 2u);
+    const Recent& first = mRecent[(mRecentHead + kRecent - mRecentCount) % kRecent];
+    Vec2  a{0.0f, 0.0f};
+    Vec2  b{0.0f, 0.0f};
+    float ta = 0.0f;
+    float tb = 0.0f;
+    for (uint8_t i = 0; i < ends; ++i) {
+        const Recent& o = mRecent[(mRecentHead + kRecent - mRecentCount + i) % kRecent];
+        const Recent& n = mRecent[(mRecentHead + kRecent - ends + i) % kRecent];
+        a  = a + o.p;
+        b  = b + n.p;
+        ta += 0.001f * static_cast<float>(msDiff(o.tMs, first.tMs));
+        tb += 0.001f * static_cast<float>(msDiff(n.tMs, first.tMs));
+    }
+    const float dt = (tb - ta) / static_cast<float>(ends);
+    if (!(dt > 0.0f)) {
+        return false;
+    }
+    return length(b - a) / static_cast<float>(ends) >= mCfg.calMovingMps * dt;
+}
+
+void Tracker::feedCalibration(uint32_t tMs, Events& ev) noexcept
+{
+    // The recent readings not yet taken, oldest first: the ones that showed
+    // the runner moving on count too, so calibration starts where the
+    // running did.
+    for (uint8_t i = 0; i < mRecentCount && !mCal.isFinal(); ++i) {
+        Recent& e = mRecent[(mRecentHead + kRecent - mRecentCount + i) % kRecent];
+        if (!e.fed) {
+            e.fed = true;
+            onCalibration(mCal.add(e.p, mLane, e.altM, e.hdop), tMs, ev);
+            // Lining a stored track up takes a step for each point, as when
+            // the points come one a reading.
+            if (mAlign.aligning && mPlaced && mCal.pointCount() != mAlignPts) {
+                alignStep(tMs, ev);
+            }
+        }
+    }
+}
+
 float Tracker::recentSpeed(uint32_t tMs) const noexcept
 {
     // Speed along the line over the last few seconds of readings, by a line
@@ -553,8 +610,9 @@ float Tracker::recentSpeed(uint32_t tMs) const noexcept
     const float off = lineOffset();
     float   st = 0.0f, sy = 0.0f, stt = 0.0f, sty = 0.0f, prev = 0.0f;
     uint8_t n = 0;
-    for (uint8_t i = 0; i < mRecentCount; ++i) {
-        const Recent& e  = mRecent[(mRecentHead + kRecent - mRecentCount + i) % kRecent];
+    const uint8_t count = mRecentCount < kSpeedReadings ? mRecentCount : kSpeedReadings;
+    for (uint8_t i = 0; i < count; ++i) {
+        const Recent& e  = mRecent[(mRecentHead + kRecent - count + i) % kRecent];
         const int32_t dt = msDiff(e.tMs, tMs);
         if (dt < -kSpeedWindowMs) {
             continue;
