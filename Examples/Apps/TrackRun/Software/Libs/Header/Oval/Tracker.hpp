@@ -266,6 +266,7 @@ private:
         Vec2     p;
         float    altM = 0.0f;
         float    hdop = -1.0f;
+        uint8_t  lane = 0; ///< the lane set when it was taken
         bool     fed  = false;
     };
     static constexpr uint8_t kRecent = 16;

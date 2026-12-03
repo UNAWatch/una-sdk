@@ -2192,3 +2192,32 @@ TEST(Tracker, ReadingsOffTheLineOfAConfirmedTrackAreNotCollectedOnTheWayBack)
         EXPECT_LE(mostAdded, 1) << "seed " << seed;
     }
 }
+
+TEST(Tracker, ReadingsCollectedLateKeepTheLaneTheyWereTakenIn)
+{
+    // The runner sets lane 3 a few seconds after Start, before the
+    // readings show them moving on. The readings taken before that,
+    // collected with the window when they do, are on lane 1's line.
+    for (uint32_t seed = 1; seed <= 10; ++seed) {
+        Generator g(TraceGen::Track(), noisy(3.0f), seed);
+        g.begin(0.1f, 1);
+        g.run(12.0, steady(4.0f));
+        g.changeLane(3);
+        g.runLaps(3.0, steady(4.0f));
+        const Trace tr = g.finish();
+        int  lane1   = -1;
+        bool changed = false;
+        Replay::runTracker(tr, LaneTable::outdoor(), Oval::Config(), nullptr, [&](size_t, Tracker& t) {
+            const Oval::Calibrator& c = t.calibrator();
+            if (lane1 < 0 && c.pointCount() > 0) {
+                changed = t.lane() == 3;
+                lane1   = 0;
+                for (uint16_t k = 0; k < c.pointCount(); ++k) {
+                    lane1 += c.pointLane(k) == 1;
+                }
+            }
+        });
+        ASSERT_TRUE(changed) << "lane 3 was set before the first collecting, seed " << seed;
+        EXPECT_GT(lane1, 0) << "seed " << seed;
+    }
+}
