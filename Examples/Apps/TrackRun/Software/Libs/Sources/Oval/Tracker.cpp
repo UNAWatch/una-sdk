@@ -379,7 +379,7 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
     if (good && !mPaused) {
         // The readings recentSpeed() fits and movingOn() judges: running,
         // not the pause.
-        mRecent[mRecentHead] = Recent{s.tMs, p, s.altM, s.hdop, false};
+        mRecent[mRecentHead] = Recent{s.tMs, p, s.altM, s.hdop, mLane, false};
         mRecentHead = static_cast<uint8_t>((mRecentHead + 1u) % kRecent);
         if (mRecentCount < kRecent) {
             ++mRecentCount;
@@ -597,7 +597,7 @@ void Tracker::feedCalibration(uint32_t tMs, Events& ev) noexcept
         Recent& e = mRecent[(mRecentHead + kRecent - mRecentCount + i) % kRecent];
         if (!e.fed) {
             e.fed = true;
-            onCalibration(mCal.add(e.p, mLane, e.altM, e.hdop), tMs, ev);
+            onCalibration(mCal.add(e.p, e.lane, e.altM, e.hdop), tMs, ev);
             // Lining a stored track up takes a step for each point, as when
             // the points come one a reading.
             if (mAlign.aligning && mPlaced && mCal.pointCount() != mAlignPts) {
