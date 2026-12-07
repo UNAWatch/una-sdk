@@ -1,0 +1,33 @@
+{
+  "fonts": [
+    {
+      "name": "poppins_italic_18",
+      "file": "../../../../../Timer/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-Italic.ttf",
+      "size": 18,
+      "range": "0x20-0x7E",
+      "bpp": 2
+    },
+    {
+      "name": "poppins_regular_18",
+      "file": "../../../../../Timer/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-Regular.ttf",
+      "size": 18,
+      "range": "0x20-0x7E",
+      "bpp": 2
+    },
+    {
+      "name": "poppins_semibold_30",
+      "file": "../../../../../Timer/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-SemiBold.ttf",
+      "size": 30,
+      "range": "0x20-0x7E",
+      "bpp": 2
+    },
+    {
+      "name": "poppins_semibold_60",
+      "file": "../../../../../Timer/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-SemiBold.ttf",
+      "size": 60,
+      "range": "0x20,0x2D,0x30-0x3A",
+      "bpp": 2
+    }
+  ],
+  "images": []
+}
