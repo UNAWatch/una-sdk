@@ -373,6 +373,39 @@ static_assert(sizeof(RequestBacklightSet) == 40, "RequestBacklightSet size must 
 #endif
 
 /**
+ * @brief Sleep mode request
+ *
+ * Turns the watch's sleep mode on or off, as the Sleep entry of the top menu
+ * does: on, it mutes alerts (phone notifications, calls) and stops lift-to-
+ * wake; off, it puts back the mute the user had before. It is for an app the
+ * user has asked to keep the watch quiet for a while, such as a nap timer.
+ *
+ * The app's own buzzer and vibration are not muted by it, so an alarm the app
+ * raises at the end still sounds.
+ *
+ * Sent with a timeout, the kernel answers with what sleep mode was before the
+ * request, so an app that turns it on can leave it on at the end if the user
+ * had it on already. A kernel that predates this message neither acts on it
+ * nor answers: send() with a timeout returns false, and the app can tell the
+ * user that alerts stay on.
+ */
+struct RequestSleepModeSet : public MessageBase {
+    bool    on;             // Request: the state wanted
+    bool    wasActive;      // Response: sleep mode before the request
+    uint8_t reserved[2];
+
+    explicit RequestSleepModeSet(bool on = false)
+        : MessageBase(MessageType::REQUEST_SLEEP_MODE_SET)
+        , on(on)
+        , wasActive(false)
+        , reserved {}
+    {}
+};
+#if __SIZEOF_POINTER__ == 4
+static_assert(sizeof(RequestSleepModeSet) == 36, "RequestSleepModeSet size must be 36 bytes");
+#endif
+
+/**
  * @brief Buzzer play request
  *
  * Play buzzer pattern.
