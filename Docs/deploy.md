@@ -32,7 +32,7 @@ Ejecting the drive also flushes it. On Windows, though, ejecting also disconnect
 > [!WARNING]
 > Wait about 10 seconds after `reset` before using the serial port again. Opening the port and typing anything within about 10 seconds of startup puts the watch into factory test mode (prompt `una-test>`). Opening it without typing only delays startup by up to 10 seconds. In test mode, type nothing more; closing the port restarts the watch normally.
 
-**Develop without unplugging (kernel X.Y.Z and later).** The `usb` command opens and closes the drive with the cable in:
+**Develop without unplugging (kernel 1.8.0 and later).** The `usb` command opens and closes the drive with the cable in:
 
 | Command | Does |
 |---|---|
