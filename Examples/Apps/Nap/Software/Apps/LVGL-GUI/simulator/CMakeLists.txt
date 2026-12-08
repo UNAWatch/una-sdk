@@ -18,7 +18,7 @@
 #   cmake -S . -B build -G "Visual Studio 18 2026" -A Win32
 #   cmake --build build --config Debug
 # Run from build/bin so the mock file system lands in ../../../../../Output,
-# i.e. this app's Output (ignored by Output/.gitignore).
+# i.e. this app's Software/Output (ignored by Examples/.gitignore).
 cmake_minimum_required(VERSION 3.21)
 
 if("$ENV{UNA_SDK}" STREQUAL "")

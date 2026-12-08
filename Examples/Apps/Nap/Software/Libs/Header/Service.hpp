@@ -56,7 +56,11 @@ private:
 
     CustomMessage::Quiet mQuiet;
     /// True when the nap turned sleep mode on, so it turns it off again.
+    /// Also true while a request to put sleep mode back is still to go out.
     bool     mQuietOwned;
+    uint8_t  mQuietOffTries;
+    /// When the last request to bring the GUI up was sent, ms.
+    uint32_t mPendingRingMs;
 
     bool     mWidgetActive;
     int32_t  mLastWidgetSec;
