@@ -40,6 +40,9 @@ constexpr uint32_t kRingRepeatMs = 10000;
 
 constexpr uint32_t kIdlePollMs = 1000;
 
+/// How many times the service tries to put sleep mode back before giving up.
+constexpr uint8_t kQuietOffTries = 30;
+
 } // namespace
 
 Service::Service(SDK::Kernel &kernel)
@@ -52,6 +55,8 @@ Service::Service(SDK::Kernel &kernel)
     , mNextRingMs(0)
     , mQuiet(CustomMessage::Quiet::Off)
     , mQuietOwned(false)
+    , mQuietOffTries(0)
+    , mPendingRingMs(0)
     , mWidgetActive(false)
     , mLastWidgetSec(-1)
 {
@@ -79,6 +84,9 @@ void Service::run()
             // The alarm rang out unanswered: the nap is over all the same.
             endNap();
             sendState();
+        } else if (!mNap.isActive() && mQuietOwned) {
+            // The request to put sleep mode back did not go out: try again.
+            quietOff();
         }
 
         if (mNap.state() == NapSession::State::Napping) {
@@ -88,9 +96,10 @@ void Service::run()
             }
         }
 
-        // Nothing to keep the service alive: no screen and no nap. Exit after
-        // the grace period that lets a just-launched GUI come up.
-        if (!mGUIStarted && !mNap.isActive() && !mPendingRing &&
+        // Nothing to keep the service alive: no screen, no nap and no sleep
+        // mode left to put back. Exit after the grace period that lets a
+        // just-launched GUI come up.
+        if (!mGUIStarted && !mNap.isActive() && !mPendingRing && !mQuietOwned &&
             now - startTime > kStartupGraceMs) {
             LOG_INFO("Idle and GUI closed, exiting service\n");
             break;
@@ -201,30 +210,52 @@ void Service::endNap()
 
 void Service::quietOn()
 {
-    mQuietOwned = false;
+    // A sleep mode the last nap could not put back yet is still this app's.
+    const bool alreadyOwned = mQuietOwned;
+    mQuietOffTries = 0;
 
     auto request = SDK::make_msg<SDK::Message::RequestSleepModeSet>(mKernel, true);
-    if (request && request.send(kQuietAnswerMs) && request.ok()) {
+    if (!request) {
+        LOG_WARNING("no message for the sleep mode request\n");
+        mQuiet = CustomMessage::Quiet::Unsupported;
+        return;
+    }
+    if (request.send(kQuietAnswerMs) && request.ok()) {
         mQuiet = CustomMessage::Quiet::On;
         // Only a sleep mode the nap switched on is the nap's to switch off.
-        mQuietOwned = !request->wasActive;
+        mQuietOwned = alreadyOwned || !request->wasActive;
     } else {
-        LOG_WARNING("this firmware cannot mute alerts for an app\n");
+        // Either the firmware does not know the message, or it was too busy
+        // to answer in time and may still act on it. The screen says alerts
+        // stay on, and the nap asks for sleep mode off at the end all the
+        // same: a firmware that does not know the message ignores that too,
+        // and one that answered late does not leave alerts muted for good.
+        LOG_WARNING("no answer to the sleep mode request\n");
         mQuiet = CustomMessage::Quiet::Unsupported;
+        mQuietOwned = true;
     }
 }
 
 void Service::quietOff()
 {
-    if (mQuietOwned) {
-        // No answer needed: there is nothing to do differently if it fails.
-        auto request = SDK::make_msg<SDK::Message::RequestSleepModeSet>(mKernel, false);
-        if (request) {
-            request.send();
-        }
-        mQuietOwned = false;
-    }
     mQuiet = CustomMessage::Quiet::Off;
+    if (!mQuietOwned) {
+        return;
+    }
+
+    auto request = SDK::make_msg<SDK::Message::RequestSleepModeSet>(mKernel, false);
+    if (request && request.send()) {
+        mQuietOwned = false;
+        mQuietOffTries = 0;
+        return;
+    }
+
+    // Keep it owned, so the loop tries again and the service stays up for it.
+    if (++mQuietOffTries >= kQuietOffTries) {
+        LOG_ERROR("could not put sleep mode back\n");
+        mQuietOwned = false;
+        mQuietOffTries = 0;
+    }
 }
 
 void Service::ring()
@@ -259,12 +290,12 @@ void Service::ring()
 
     if (mGUIStarted) {
         sendState();
-    } else if (!mPendingRing) {
-        // Bring the app up so the alarm can be answered.
-        mPendingRing = true;
-        if (auto run = SDK::make_msg<SDK::Message::RequestAppRunGui>(mKernel)) {
-            run.send();
-        }
+    } else if (!mPendingRing || now - mPendingRingMs >= kRingRepeatMs) {
+        // Bring the app up so the alarm can be answered. Ask again on a later
+        // ring if this request failed or the GUI never said it was running.
+        auto run = SDK::make_msg<SDK::Message::RequestAppRunGui>(mKernel);
+        mPendingRing = run && run.send();
+        mPendingRingMs = now;
     }
 }
 
@@ -294,7 +325,11 @@ void Service::pumpWidget(uint32_t now, uint32_t &sleepTime)
     }
 
     if (!mWidgetActive) {
-        mWidget.start();
+        // The kernel shows the countdown only after START; try again on the
+        // next pass if it did not go out.
+        if (!mWidget.start()) {
+            return;
+        }
         mWidgetActive = true;
         mLastWidgetSec = -1;
     }

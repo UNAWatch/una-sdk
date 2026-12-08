@@ -48,6 +48,16 @@ void Model::control(CustomMessage::NapAction action)
     SDK::send_msg<CustomMessage::NapControl>(mKernel, action);
 }
 
+void Model::onSuspend()
+{
+    // Leaving the screen closes the app; a nap carries on in the service.
+    // A suspended GUI stays loaded and its service is not told, so it would
+    // keep the home-screen countdown hidden and could not be brought back up
+    // when the alarm rings. Closing it sends COMMAND_APP_NOTIF_GUI_STOP, and
+    // the alarm opens the app again (Docs/service-lifecycle.md, section 6).
+    exitApp();
+}
+
 bool Model::customMessageHandler(SDK::MessageBase* msg)
 {
     switch (msg->getType()) {

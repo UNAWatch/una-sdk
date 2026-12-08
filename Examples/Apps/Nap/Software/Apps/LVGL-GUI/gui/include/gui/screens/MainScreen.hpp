@@ -69,6 +69,10 @@ private:
 
     /// Length offered in the choose state, an index into kPresetsMin.
     uint8_t mPreset;
+    /// The picker is up; the service's preset is taken only on the way in.
+    bool mPickerOpen = false;
+    /// The user moved the picker, so a late Idle state must not undo it.
+    bool mPresetTouched = false;
 
     lv_timer_t* mTick = nullptr;
 

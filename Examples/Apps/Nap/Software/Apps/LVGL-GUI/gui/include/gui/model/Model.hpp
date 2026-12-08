@@ -49,7 +49,7 @@ protected:
     // IGuiLifeCycleCallback
     void onStart() override {}
     void onResume() override {}
-    void onSuspend() override {}
+    void onSuspend() override;
     void onStop() override {}
 
     // ICustomMessageHandler: messages from the service

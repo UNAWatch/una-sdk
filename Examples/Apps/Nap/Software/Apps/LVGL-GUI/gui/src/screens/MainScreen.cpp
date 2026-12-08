@@ -124,12 +124,14 @@ void MainScreen::onKey(uint8_t code)
                 case Btn::L1:
                     if (mPreset > 0) {
                         mPreset = NapSession::stepPreset(mPreset, -1);
+                        mPresetTouched = true;
                         showChoose();
                     }
                     break;
                 case Btn::L2:
                     if (mPreset + 1 < NapSession::kPresetCount) {
                         mPreset = NapSession::stepPreset(mPreset, +1);
+                        mPresetTouched = true;
                         showChoose();
                     }
                     break;
@@ -176,8 +178,21 @@ void MainScreen::onNapState(const CustomMessage::NapState& state)
 
 void MainScreen::show(const CustomMessage::NapState& state)
 {
+    if (state.state != State::Idle) {
+        mPickerOpen    = false;
+        mPresetTouched = false;
+    }
+
     switch (state.state) {
-        case State::Idle:    mPreset = state.presetIndex; showChoose(); break;
+        case State::Idle:
+            // Take the service's length when the picker comes up, not on every
+            // Idle state: one that arrives late must not undo the user's pick.
+            if (!mPickerOpen || !mPresetTouched) {
+                mPreset = state.presetIndex;
+            }
+            mPickerOpen = true;
+            showChoose();
+            break;
         case State::Napping:
             if (mStartRequested) {
                 mStartRequested = false;

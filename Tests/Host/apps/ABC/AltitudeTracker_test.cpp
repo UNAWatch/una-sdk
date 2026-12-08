@@ -63,6 +63,21 @@ TEST(AltitudeTracker, VerticalSpeedInMetresPerMinute)
     EXPECT_NEAR(rate, 10.0f, 0.5f);
 }
 
+TEST(AltitudeTracker, VerticalSpeedLeavesOutSamplesBeforeAGap)
+{
+    AltitudeTracker t;
+    t.add(0.0f, 0);
+    t.add(120.0f, 120000);   // two minutes later: nothing inside one minute
+    float rate = 0.0f;
+    EXPECT_FALSE(t.verticalSpeed(rate));
+
+    for (uint32_t s = 125; s <= 180; s += 5) {   // then 10 m a minute
+        t.add(120.0f + static_cast<float>(s - 120) / 6.0f, s * 1000u);
+    }
+    ASSERT_TRUE(t.verticalSpeed(rate));
+    EXPECT_NEAR(rate, 10.0f, 0.5f);
+}
+
 TEST(AltitudeTracker, SurvivesTheTickWrapping)
 {
     AltitudeTracker t;

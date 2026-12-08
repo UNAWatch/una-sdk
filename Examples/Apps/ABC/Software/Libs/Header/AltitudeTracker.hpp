@@ -118,7 +118,17 @@ public:
             return false;
         }
         const Slot &newest = mSlots[(mSlotHead + kSlots - 1) % kSlots];
-        const Slot &oldest = mSlots[(mSlotHead + kSlots - mSlotCount) % kSlots];
+        // The oldest slot still inside the window: after a gap in the
+        // samples, older ones would stretch the rate over more than a minute.
+        uint32_t back = mSlotCount;
+        while (back > 1 &&
+               newest.timeMs - mSlots[(mSlotHead + kSlots - back) % kSlots].timeMs > kRateWindowMs) {
+            --back;
+        }
+        if (back < 2) {
+            return false;
+        }
+        const Slot &oldest = mSlots[(mSlotHead + kSlots - back) % kSlots];
         const uint32_t span = newest.timeMs - oldest.timeMs;
         if (span < kRateWindowMs / 2) {
             return false;
