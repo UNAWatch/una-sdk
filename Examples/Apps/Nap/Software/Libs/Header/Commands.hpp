@@ -84,6 +84,8 @@ struct NapControl : public SDK::MessageBase {
 };
 
 static_assert(sizeof(NapStateMsg) <= 256, "message larger than the kernel's pool block");
+static_assert(sizeof(NapStart)    <= 256, "message larger than the kernel's pool block");
+static_assert(sizeof(NapControl)  <= 256, "message larger than the kernel's pool block");
 
 } // namespace CustomMessage
 

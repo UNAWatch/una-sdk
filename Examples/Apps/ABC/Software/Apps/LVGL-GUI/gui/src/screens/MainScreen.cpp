@@ -381,10 +381,18 @@ void MainScreen::showCompass(const CustomMessage::AbcState& s)
     }
 
     if (s.heading != HeadingStatus::Ok) {
+        // No bearing to draw: no rose either, only "--" and, when it helps,
+        // what to do about it.
+        for (lv_obj_t* o : mCardinal) {
+            Draw::setHidden(o, true);
+        }
+        for (lv_obj_t* o : mTick) {
+            Draw::setHidden(o, true);
+        }
+        Draw::setHidden(mLubber, true);
         lv_label_set_text(mDegrees, "--");
         lv_label_set_text(mPoint, "");
         lv_label_set_text(mCompassMsg, s.heading == HeadingStatus::NoBearing ? "Hold level" : "");
-        placeRose(0.0f);
         return;
     }
 

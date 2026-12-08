@@ -55,7 +55,9 @@ Service::Service(SDK::Kernel &kernel)
     , mPressureHpa(0.0f)
     , mStartPressureHpa(0.0f)
     , mHasPressure(false)
-    , mStandardReference(false)
+    // Until a pressure sample shows a reference from the phone, the altitude
+    // is the standard atmosphere's and is shown as not calibrated.
+    , mStandardReference(true)
     , mImperial(false)
     , mAx(0.0f)
     , mAy(0.0f)
@@ -107,8 +109,9 @@ void Service::run()
             } break;
 
             case CustomMessage::RESET_SESSION:
+                // Climb and descent only: the barometer's change still counts
+                // from when the app opened, as its face says.
                 mTracker.resetTotals();
-                mStartPressureHpa = mPressureHpa;
                 sendUpdate();
                 break;
 
@@ -176,7 +179,10 @@ void Service::onSdlNewData(uint16_t handle, SDK::Sensor::DataBatch &data)
     }
 
     if (mSensorPressure.matchesDriver(handle)) {
+        // Published on its own, so the barometer does not wait for an
+        // altitude sample that may never come.
         onPressure(data);
+        sendUpdate();
         return;
     }
 
