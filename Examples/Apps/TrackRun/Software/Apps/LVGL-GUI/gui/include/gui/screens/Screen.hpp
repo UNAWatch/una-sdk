@@ -47,6 +47,9 @@ public:
 
     /// Called with an SDK::GUI::Button code (click, press or release).
     virtual void onKey(uint8_t code) { (void)code; }
+    /// Whatever screen is showing, a track that didn't start gives way to the
+    /// "not started" result, which leads back to the main screen.
+    void onTrackStartFailed() override;
 
 protected:
     /// Populate mRoot with widgets. mRoot exists and is styled as the background.

@@ -30,8 +30,8 @@ void TrackStartConfirmationPresenter::startTrack()
         // Start chosen without a GPS fix; confirming proceeds straight to the
         // countdown.
         model->application().gotoTrackIntervalsCountdownScreenNoTransition();
-    } else {
-        model->trackStart(false);
+    } else if (model->trackStart(false)) {
+        // If the start can't be sent, stay: confirming can be tried again.
         model->application().gotoTrackScreenNoTransition();
     }
 }

@@ -25,6 +25,8 @@ void TrackStartConfirmationPresenter::onIdleTimeout()
 
 void TrackStartConfirmationPresenter::startTrack()
 {
-    model->trackStart();
-    model->application().gotoTrackScreenNoTransition();
+    // If the start can't be sent, stay: confirming can be tried again.
+    if (model->trackStart()) {
+        model->application().gotoTrackScreenNoTransition();
+    }
 }

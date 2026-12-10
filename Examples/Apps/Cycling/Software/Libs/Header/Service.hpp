@@ -127,6 +127,9 @@ private:
     bool                      mTimeFormat12h = false;
     SettingsSerializer        mSettingsSerializer;
     ActivitySummary           mSummary;
+    /// The copy of mSummary the GUI was last sent. It changes only when the
+    /// next one is sent, so the GUI can copy it while mSummary moves on.
+    ActivitySummary           mSummarySent;
     ActivitySummarySerializer mActivitySummarySerializer;
     ActivityWriter            mActivityWriter;
     SDK::TrackMapBuilder      mTrackMapBuilder;
@@ -287,6 +290,8 @@ private:
     // -- Track control --------------------------------------------------------
 
     void sendInitialInfoToGui();
+    /// Send the GUI a copy of mSummary (see mSummarySent).
+    void sendSummary();
     void startTrack(std::time_t utc);
     void processTrack();
     /// A lap taken while paused ends where it was taken (pausedAtUtc),

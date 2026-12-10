@@ -151,8 +151,10 @@ void MainView::onConfirm()
     switch (idx) {
     case Menu::ID_START:
         // No GPS to wait for on a treadmill: start the activity immediately.
-        presenter->startTrack();
-        application().gotoTrackScreenNoTransition();
+        // If the start can't be sent, stay: Start can be chosen again.
+        if (presenter->startTrack()) {
+            application().gotoTrackScreenNoTransition();
+        }
         break;
 
     case Menu::ID_INTERVALS:

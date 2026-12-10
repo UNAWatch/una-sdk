@@ -147,8 +147,10 @@ void MainScreen::confirm()
                 mModel.setPendingIntervalsMode(false);
                 ScreenManager::instance().goTo(ScreenId::TrackIntervalsCountdown);
             } else if (mGpsFix) {
-                mModel.trackStart(false);
-                ScreenManager::instance().goTo(ScreenId::Track);
+                // If the start can't be sent, stay: Start can be chosen again.
+                if (mModel.trackStart(false)) {
+                    ScreenManager::instance().goTo(ScreenId::Track);
+                }
             } else {
                 mModel.setPendingIntervalsMode(false);
                 ScreenManager::instance().goTo(ScreenId::TrackStartConfirm);

@@ -84,7 +84,10 @@ public:
 
     ActivityWriter(const SDK::Kernel& kernel, const char* pathToDir);
 
-    void start(const AppInfo& info);
+    /// Create the activity's .fit and write its header and definitions.
+    /// False if the file could not be created or written; the file is then
+    /// deleted, and nothing should be recorded.
+    bool start(const AppInfo& info);
     void pause(std::time_t timestamp);
     void resume(std::time_t timestamp);
     void addRecord(const RecordData& record);

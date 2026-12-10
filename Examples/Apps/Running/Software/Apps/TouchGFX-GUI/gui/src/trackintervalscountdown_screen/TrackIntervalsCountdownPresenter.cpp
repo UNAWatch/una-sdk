@@ -45,19 +45,30 @@ void TrackIntervalsCountdownPresenter::deactivate()
 
 void TrackIntervalsCountdownPresenter::startTrack()
 {
+    // The countdown has nothing to go back to: a start that can't be sent
+    // shows the "not started" result, which leads back to the main screen.
     if (isWorkout()) {
         // The next-step card for the first step follows from the Track screen.
-        model->trackStart(false);
-        model->application().gotoTrackScreenNoTransition();
+        if (model->trackStart(false)) {
+            model->application().gotoTrackScreenNoTransition();
+        } else {
+            model->showStartFailed();
+        }
         return;
     }
     if (isRunWalk()) {
         // Run/Walk opens with the RUN pop-up (the model pre-filled it).
-        model->trackStart(false);
-        model->application().gotoTrackIntervalsAlertScreenNoTransition();
+        if (model->trackStart(false)) {
+            model->application().gotoTrackIntervalsAlertScreenNoTransition();
+        } else {
+            model->showStartFailed();
+        }
         return;
     }
-    model->trackStart(true);
+    if (!model->trackStart(true)) {
+        model->showStartFailed();
+        return;
+    }
 
     if (model->getSettings().intervals.warmUp) {
         model->application().gotoTrackScreenNoTransition();

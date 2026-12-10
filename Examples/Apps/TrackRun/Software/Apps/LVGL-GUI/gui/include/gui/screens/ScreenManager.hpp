@@ -70,6 +70,7 @@ enum class ScreenId : uint8_t {
     TrackRunAlert,
     TrackSaved,
     TrackDiscarded,
+    TrackStartFailed,
     TrackSummary,
     TrackNotice,
 };

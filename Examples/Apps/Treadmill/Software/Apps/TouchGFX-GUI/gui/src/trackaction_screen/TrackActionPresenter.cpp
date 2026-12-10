@@ -55,9 +55,10 @@ void TrackActionPresenter::saveRequested()
     // Do NOT stop the activity yet: keep it paused through the Calibrate & Save
     // intro + distance picker, so R2 (back) on the picker can return to this
     // pause menu with Resume/Discard still available. The stop + finalise happens
-    // only when the user confirms a distance on the picker
-    // (TrackCalibratePresenter::applyCalibration). Confirming the seeded estimate
-    // keeps the estimate; whether the entered distance also updates the delta LUT
-    // is gated Service-side (outdoor-calibrated tier + a minimum distance).
+    // only once the user confirms a distance on the picker
+    // (TrackCalibratePresenter::applyCalibration), on the TrackSaved screen that
+    // follows. Confirming the seeded estimate keeps the estimate; whether the
+    // entered distance also updates the delta LUT is gated Service-side
+    // (outdoor-calibrated tier + a minimum distance).
     model->application().gotoTrackCalibrateIntroScreenNoTransition();
 }

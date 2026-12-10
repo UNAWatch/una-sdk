@@ -28,6 +28,7 @@ public:
     virtual void onIntervalsPhaseAlert() {}
     virtual void onIntervalsWorkoutCompleted() {}
     virtual void onActivitySummary(const ActivitySummary& summary) {}
+    virtual void onTrackSaveResult(CustomMessage::TrackSaveResult::Result result) {}
     virtual void onCalibrationData(const Model::CalibrationView& data) {}
     virtual void onAccessoryStatus(uint8_t state, const char* name) {}  // WP-S4
 

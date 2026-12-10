@@ -93,7 +93,16 @@ public:
     uint8_t getAccessoryState() const;
 
     // Track
-    void trackStart();
+    /// False if the start could not be sent: nothing started, and Start can
+    /// be chosen again. The service may still fail to start the track; the
+    /// GUI then shows the "not started" result (see showStartFailed()).
+    bool trackStart();
+    /// Show that the track did not start: the TrackSaved screen, in its
+    /// "not started" form, which leads back to the main screen.
+    void showStartFailed();
+    /// True once, after showStartFailed(): the TrackSaved screen shows the
+    /// failed start rather than saving the track.
+    bool takeStartFailed();
     bool isTrackActive() const;
     void trackPause();
     void trackResume();
@@ -167,7 +176,8 @@ private:
     bool                   mLapFromPauseMenu = false;
     bool                   mPausedLapTaken   = false;
     Track::State           mTrackState      {};
-    const ActivitySummary* mActivitySummary = nullptr;
+    ActivitySummary        mActivitySummary {};  ///< Copied from the last SUMMARY
+    bool                   mStartFailed     = false;
     Track::Data            mTrackData       {};
 
     /// Wall-clock seconds derived from the 1 Hz LOCAL_TIME message, and the

@@ -6,6 +6,7 @@
  */
 
 #include "gui/screens/Screen.hpp"
+#include "gui/screens/ScreenManager.hpp"
 #include "gui/theme/Theme.hpp"
 
 Screen::Screen(Model& model)
@@ -16,6 +17,11 @@ Screen::Screen(Model& model)
 Screen::~Screen()
 {
     destroy();
+}
+
+void Screen::onTrackStartFailed()
+{
+    ScreenManager::instance().goTo(ScreenId::TrackStartFailed);
 }
 
 void Screen::create()

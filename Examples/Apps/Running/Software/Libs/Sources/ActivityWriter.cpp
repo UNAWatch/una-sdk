@@ -43,13 +43,13 @@ ActivityWriter::ActivityWriter(const SDK::Kernel& kernel, const char* pathToDir)
     assert(pathToDir != nullptr);
 }
 
-void ActivityWriter::start(const AppInfo& info)
+bool ActivityWriter::start(const AppInfo& info)
 {
     mLapCounter   = 0;
     mLastFlushUtc = info.timestamp;
 
     if (!createAndOpenFile(info.timestamp)) {
-        return;
+        return false;
     }
 
     mFit = std::make_unique<fit::FitWriter>(*mFile);
@@ -130,6 +130,15 @@ void ActivityWriter::start(const AppInfo& info)
     // begin() leaves the FIT writer failed, so no marker points at a broken
     // .fit; a failed flush leaves the marker to the next checkpoint().
     checkpoint(info.timestamp);
+
+    // The header or a definition could not be written: drop the file rather
+    // than record a run into it.
+    if (!mFit->ok()) {
+        LOG_ERROR("Failed to start the activity file\n");
+        discard();
+        return false;
+    }
+    return true;
 }
 
 void ActivityWriter::defineRecordMessages()
