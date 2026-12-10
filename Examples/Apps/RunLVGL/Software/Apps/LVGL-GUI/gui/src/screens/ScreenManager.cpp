@@ -56,6 +56,15 @@ ScreenManager& ScreenManager::instance()
 void ScreenManager::start(Model& model, ScreenId first)
 {
     mModel = &model;
+    mPendingSet = false;
+    // Made while the pool is empty, and kept: resuming it for a switch needs
+    // no memory. lv_deinit() frees it when the GUI stops.
+    mSwitchTimer = lv_timer_create(&ScreenManager::switchTimerCb, 0, this);
+    if (mSwitchTimer) {
+        lv_timer_pause(mSwitchTimer);
+    } else {
+        LOG_ERROR("No switch timer: each switch is scheduled on its own\n");
+    }
     switchNow(first);
 }
 
@@ -67,7 +76,11 @@ bool ScreenManager::goTo(ScreenId id)
         id = trackOrPopup();
     }
     mPending = id;
-    if (!mPendingSet) {
+    if (!mPendingSet && mSwitchTimer) {
+        lv_timer_resume(mSwitchTimer);
+        lv_timer_ready(mSwitchTimer);
+        mPendingSet = true;
+    } else if (!mPendingSet) {
         if (lv_async_call(&ScreenManager::asyncCb, this) != LV_RESULT_OK) {
             // LVGL's pool had no room for the request. Leave the flag clear
             // so the next goTo() tries again rather than waiting for a call
@@ -101,6 +114,12 @@ ScreenId ScreenManager::trackOrPopup() const
         case Model::Popup::Completed: return ScreenId::TrackIntervalsCompleted;
         default:                      return ScreenId::Track;
     }
+}
+
+void ScreenManager::switchTimerCb(lv_timer_t* timer)
+{
+    lv_timer_pause(timer);
+    asyncCb(lv_timer_get_user_data(timer));
 }
 
 void ScreenManager::asyncCb(void* user)
