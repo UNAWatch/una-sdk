@@ -9,7 +9,9 @@ app-config.schema.json next to this script.
 
 This tool is the single implementation of the rules:
 
-  --check MANIFEST           validate the declaration in an app-manifest.json
+  --check MANIFEST           validate the declaration in an app-manifest.json,
+                             and that its top-level keys are all ones the
+                             store accepts
   --check-bounds SOURCE      additionally compare the app's constexpr
                              SDK::AppConfig::Field table against that
                              declaration (repeatable)
@@ -60,6 +62,17 @@ MANIFEST_NAME = "app-manifest.json"
 # unknown value is refused rather than guessed at -- the same rule the values
 # file's "schema" key follows.
 SUPPORTED_MANIFEST_VERSION = 1
+
+# Every top-level key the store accepts in app-manifest.json. The store refuses
+# an upload whose manifest has any other key, so an unknown key is an error here
+# too, rather than a surprise at upload. Docs/app-config-json.md describes them.
+STORE_MANIFEST_KEYS = frozenset({
+    "manifest_version", "id", "type", "name", "description", "icon", "binary",
+    "appVersion", "minKernelVersion", "requiredHardware", "supportsLaps",
+    "supportsDistance", "supportsTrack", "supportsHeartbeat",
+    "supportsElevation", "supportsStep", "supportsSpeed", "customMeasures",
+    "stravaExport", "configFile", "configFields",
+})
 
 ID_RE = re.compile(r"^[a-z][A-Za-z0-9_]{0,31}$")
 CONFIG_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,57}\.json$")
@@ -532,6 +545,18 @@ def validate_manifest_version(manifest, errors):
                    f"guessed at -- update the SDK")
 
 
+def validate_top_level_keys(manifest, errors):
+    """Every top-level key must be one the store accepts."""
+    for key in sorted(set(manifest) - STORE_MANIFEST_KEYS):
+        hint = ""
+        if key == "previews":
+            hint = ("; preview screenshots are not part of the upload: add "
+                    "them on the app's page in the store portal")
+        errors.add(MANIFEST_NAME,
+                   f"{key!r} is not an app-manifest.json key, and the store "
+                   f"refuses an upload with it{hint}")
+
+
 def validate_declaration(config, errors):
     fields = config.get("configFields")
     config_file = config.get("configFile")
@@ -940,6 +965,7 @@ def main():
 
     errors = Errors()
     validate_manifest_version(config, errors)
+    validate_top_level_keys(config, errors)
     fields = validate_declaration(config, errors)
     schema_checked = run_optional_schema_check(config, errors)
 
@@ -953,8 +979,8 @@ def main():
                                  errors)
 
     if errors:
-        print(f"error: {path}: {len(errors.items)} problem(s) with the "
-              f"configuration declaration:", file=sys.stderr)
+        print(f"error: {path}: {len(errors.items)} problem(s):",
+              file=sys.stderr)
         for item in errors.items:
             print(f"  {item}", file=sys.stderr)
         sys.exit(1)
