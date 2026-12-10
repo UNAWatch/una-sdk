@@ -142,6 +142,10 @@ void TrackIntervalsCountdownScreen::onSuspend()
 
 void TrackIntervalsCountdownScreen::cancel()
 {
+    if (mStarted) {
+        // The run is on and its screen is on the way: leave it be.
+        return;
+    }
     lv_anim_delete(this, nullptr);
     // A workout or Run/Walk came from Start on the main menu.
     ScreenManager::instance().goTo(isWorkout() || isRunWalk() ? ScreenId::Main : ScreenId::MenuIntervals);
