@@ -134,13 +134,16 @@ If anything has to change after tagging, fix it in a new commit and tag a new ve
 A zip holding, at its root:
 - the `.uapp`;
 - `app-manifest.json`;
-- the icon named by `icon` (a PNG; the app's `Resources/icon_60x60.png` is the usual source).
+- the icon named by `icon` (a PNG; the app's `Resources/icon_60x60.png` is the usual source);
+- each icon named by a `customMeasures` entry, at the path its `icon` gives.
 
-Nothing else goes in: preview screenshots aren't part of the upload (see the hand-over).
+Preview screenshots aren't part of the upload (see the hand-over).
 
 Stage the files in a new temporary folder, so nothing from an earlier release goes in and no
 existing folder is touched. If `MyApp_1.2.0.zip` already exists, ask the developer before
-replacing it; the commands below stop rather than overwrite it.
+replacing it; the commands below stop rather than overwrite it. They cover an app without custom
+measures; for one with them, also copy each measure's icon into the staging folder at the path
+its `icon` gives, before zipping.
 
 ```bash
 (
@@ -166,7 +169,7 @@ Remove-Item -Recurse $stage
 ```
 
 Before handing it over, check:
-- `binary` and `icon` name files that are in the zip;
+- `binary`, `icon` and each custom measure's `icon` name files that are in the zip;
 - `id` equals the build's ID;
 - `appVersion` equals the version in the `.uapp`'s file name (`1.2.0` in `MyApp_1.2.0.uapp`).
 

@@ -68,6 +68,7 @@ Simplest `app-manifest.json` for [Files](Tutorials/Files/ARCHITECTURE.md) Tutori
     "activity"
   ],
   "name": "Files Tutorial",
+  "description": "Saves three settings to a file on the watch and reads them back.",
   "icon": "Resources/icon_60x60.png",
   "binary": "Files_0.1.3-16-ed77913-dirty.uapp",
   "appVersion": "0.1.3",
