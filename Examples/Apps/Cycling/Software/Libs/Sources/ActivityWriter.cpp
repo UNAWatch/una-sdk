@@ -354,6 +354,11 @@ void ActivityWriter::discard()
     // A crash or a failed delete then leaves it for the next
     // recoverInterrupted() to delete, rather than to recover as an activity.
     const bool marked = mMarker.markForDeletion(mFile->getPath());
+    if (!marked) {
+        // The marker still names this run as one to recover. Remove it before
+        // closing, so a crash from here on can't finish the discarded run.
+        mMarker.remove();
+    }
     if (mFile->isOpen()) {
         mFile->close();
     }
@@ -361,10 +366,8 @@ void ActivityWriter::discard()
     if (!deleted) {
         LOG_ERROR("Failed to delete the discarded activity [%s]\n", mFile->getPath());
     }
-    // Keep the marker only while it names a file still to delete. If it could
-    // not be re-pointed, it still names this run as one to recover, so it goes
-    // either way.
-    if (deleted || !marked) {
+    // Keep the deletion marker only while the file is still there to delete.
+    if (marked && deleted) {
         mMarker.remove();
     }
     mFile.reset();

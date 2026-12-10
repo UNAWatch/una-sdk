@@ -709,6 +709,37 @@ TEST(RunningActivityWriter, DiscardWithFailedDeleteRetriesAtNextRecovery)
     EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
 }
 
+// If the marker can't be pointed at the deletion, discard() removes it before
+// closing the file: a crash from then on must not finish the discarded run.
+TEST(RunningActivityWriter, DiscardWithFailedMarkRemovesMarkerBeforeClose)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    w.addRecord(hrRecord(info.timestamp));
+    ASSERT_TRUE(fx.fileSystem.exist(kMarkerPath));
+
+    auto& fs            = fx.fileSystem;
+    bool  markerAtClose = true;
+    fs.failRenames      = true;   // the marker's rotate-and-rename fails
+    fs.closeGate        = [&markerAtClose, &fs](const std::string& path) {
+        if (endsWithFit(path)) {
+            fit::RecordingMarker m(fs, "Activity");
+            std::string p;
+            uint32_t    offset = 0;
+            markerAtClose      = m.read(p, offset);
+        }
+        return true;
+    };
+    w.discard();
+
+    EXPECT_FALSE(markerAtClose) << "no readable marker while the .fit closes";
+    EXPECT_TRUE(findFitPath(fs).empty()) << "the discarded run is deleted";
+}
+
 // +180 degrees is one past INT32_MAX semicircles; it is written as -180, the
 // same meridian.
 TEST(RunningActivityWriter, Longitude180IsWrittenAsMinus180)
