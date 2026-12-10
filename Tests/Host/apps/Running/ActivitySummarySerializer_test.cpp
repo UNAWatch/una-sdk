@@ -70,6 +70,22 @@ TEST(RunningActivitySummarySerializer, ReadsNoMoreLapsThanTheArrayHolds)
     EXPECT_EQ(summary.laps[1].duration, 60);
 }
 
+// A lap missing a field is still a lap: it and the laps after it load.
+TEST(RunningActivitySummarySerializer, LapMissingAFieldStillLoads)
+{
+    KernelFixture fixture;
+    fixture.fileSystem.seedFile(kPath,
+        R"({"lap_count":2,"laps":[{"dist":100.0},{"dur":60,"dist":200.0}]})");
+
+    ActivitySummary summary{};
+    ActivitySummarySerializer serializer(fixture.kernel, kPath);
+    ASSERT_TRUE(serializer.load(summary));
+    ASSERT_EQ(summary.laps.size(), 2u);
+    EXPECT_EQ(summary.laps[0].duration, 0);
+    EXPECT_FLOAT_EQ(summary.laps[0].distance, 100.0f);
+    EXPECT_EQ(summary.laps[1].duration, 60);
+}
+
 TEST(RunningActivitySummarySerializer, LoadReplacesTheMap)
 {
     KernelFixture fixture;
