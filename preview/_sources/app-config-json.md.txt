@@ -10,6 +10,7 @@
 | 1.03    | 17.08.2026     | `minKernelVersion` is now **auto-derived** from the SDK ABI (`KERNEL_INTERFACE_VERSION`) by `Utilities/Scripts/app_packer/min_kernel_version.py` via `abi_kernel_map.json` — do not hand-set it (see *Config File*) | | Ross Ryles |
 | 1.04    | 18.08.2026     | Added `configFile` and `configFields`: developer-declared configuration the companion app collects from the user and writes to the watch. Summarised under *Configuration Fields*; the full contract is [App Configuration Fields](app-config-fields.md) | | Ross Ryles |
 | 1.05    | 19.08.2026     | Renamed the package metadata file `config.json` -> **`app-manifest.json`**, and added the required `manifest_version` key (must be `1`). The name `config.json` is retired for packages; it still names the *variant* embedded config under `Examples/Apps/Variants/*/`, which is a different artifact | | Ross Ryles |
+| 1.06    | 10.12.2026     | Removed the `previews` key and preview folders: the store refuses a manifest key it does not accept, and preview screenshots are added in the store portal. Listed the accepted keys | | Ross Ryles |
 
 ## Output Package
 
@@ -22,10 +23,11 @@ The package includes the following files:
 - A binary application file (`*.uapp`)
 - A JSON file with application metadata and configuration (`app-manifest.json`)
 - An icon image (`icon.png`) in PNG format
-- A folder (`previews`) containing application preview images (multiple PNG screenshots)
-- A folder (`assets`) with subdirectories (`icons` and `previews`):
-  - `assets/icons`: Icons of the application and widgets
-  - `assets/previews`: Application preview images (several screenshots in PNG format)
+- Optionally, a folder (`assets/icons`) with the icons of the custom measures
+
+Preview screenshots are not part of the package. The developer adds them on the app's
+**Details** tab in the store portal, one image at a time: up to 10, as JPEG or PNG up to 1 MB
+or GIF up to 2 MB, each at most 4096 pixels wide and high.
 
 ### Config File
 
@@ -66,6 +68,7 @@ Simplest `app-manifest.json` for [Files](Tutorials/Files/ARCHITECTURE.md) Tutori
     "activity"
   ],
   "name": "Files Tutorial",
+  "description": "Saves three settings to a file on the watch and reads them back.",
   "icon": "Resources/icon_60x60.png",
   "binary": "Files_0.1.3-16-ed77913-dirty.uapp",
   "appVersion": "0.1.3",
@@ -84,6 +87,14 @@ Simplest `app-manifest.json` for [Files](Tutorials/Files/ARCHITECTURE.md) Tutori
 }
 ```
 
+The store accepts these top-level keys and no others, and refuses an upload whose manifest has
+any other key: `manifest_version`, `id`, `type`, `name`, `description`, `icon`, `binary`,
+`appVersion`, `minKernelVersion`, `requiredHardware`, `supportsLaps`, `supportsDistance`,
+`supportsTrack`, `supportsHeartbeat`, `supportsElevation`, `supportsStep`, `supportsSpeed`,
+`customMeasures` and `stravaExport`, all required, and `configFile` and `configFields`
+(see *Configuration Fields*). `validate_app_config.py --check app-manifest.json` reports any
+other key.
+
 Watch application config example:
 
 ```json
@@ -96,7 +107,6 @@ Watch application config example:
   "name": "Running", // Name of the activity
   "icon": "assets/icons/running.png", // Relative path to the activity icon
   "binary": "running.uapp", // Relative path to the app binary file
-  "previews": "assets/previews/", // Relative path to the previews images
   "appVersion": "1.0.3", // Current version of the app
   "minKernelVersion": "1.4.0", // ABI-derived FLOOR (min_kernel_version.py --stamp/--check via abi_kernel_map.json). Minimum kernel firmware providing the required ABI; may be raised for a firmware-bugfix dependency, never lowered. The mobile app compares it against the watch firmware version (BLE DIS 0x2A26).
   "requiredHardware": [ // List of hardware features required for the app to function

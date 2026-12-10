@@ -1358,7 +1358,9 @@ python<span class="w"> </span>Utilities/Scripts/app_packer/validate_app_config.p
 </div>
 <p>It validates <code class="docutils literal notranslate"><span class="pre">app-manifest.json</span></code> against <code class="docutils literal notranslate"><span class="pre">app-config.schema.json</span></code>, applies the rules a JSON Schema
 cannot express (the regex subset, <code class="docutils literal notranslate"><span class="pre">default</span></code> satisfying its own constraints, <code class="docutils literal notranslate"><span class="pre">configFile</span></code>
-naming, byte-length limits), and — with <code class="docutils literal notranslate"><span class="pre">--check-bounds</span></code> — parses the <code class="docutils literal notranslate"><span class="pre">SDK::AppConfig::Field</span></code>
+naming, byte-length limits), refuses any top-level key the store does not accept (the store
+refuses an upload with one; the keys are listed in <a class="reference internal" href="app-config-json.html"><span class="std std-doc">App Manifest JSON</span></a>), and
+— with <code class="docutils literal notranslate"><span class="pre">--check-bounds</span></code> — parses the <code class="docutils literal notranslate"><span class="pre">SDK::AppConfig::Field</span></code>
 table out of the given source file and compares every id, type, default and bound against
 the declaration.</p>
 <p>The apps CI runs both, so a package cannot reach the store with a declaration its own binary

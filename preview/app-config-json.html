@@ -225,6 +225,12 @@
 <td><p></p></td>
 <td><p>Ross Ryles</p></td>
 </tr>
+<tr class="row-even"><td><p>1.06</p></td>
+<td><p>10.12.2026</p></td>
+<td><p>Removed the <code class="docutils literal notranslate"><span class="pre">previews</span></code> key and preview folders: the store refuses a manifest key it does not accept, and preview screenshots are added in the store portal. Listed the accepted keys</p></td>
+<td><p></p></td>
+<td><p>Ross Ryles</p></td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -238,14 +244,11 @@
 <li><p>A binary application file (<code class="docutils literal notranslate"><span class="pre">*.uapp</span></code>)</p></li>
 <li><p>A JSON file with application metadata and configuration (<code class="docutils literal notranslate"><span class="pre">app-manifest.json</span></code>)</p></li>
 <li><p>An icon image (<code class="docutils literal notranslate"><span class="pre">icon.png</span></code>) in PNG format</p></li>
-<li><p>A folder (<code class="docutils literal notranslate"><span class="pre">previews</span></code>) containing application preview images (multiple PNG screenshots)</p></li>
-<li><p>A folder (<code class="docutils literal notranslate"><span class="pre">assets</span></code>) with subdirectories (<code class="docutils literal notranslate"><span class="pre">icons</span></code> and <code class="docutils literal notranslate"><span class="pre">previews</span></code>):</p>
-<ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">assets/icons</span></code>: Icons of the application and widgets</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">assets/previews</span></code>: Application preview images (several screenshots in PNG format)</p></li>
+<li><p>Optionally, a folder (<code class="docutils literal notranslate"><span class="pre">assets/icons</span></code>) with the icons of the custom measures</p></li>
 </ul>
-</li>
-</ul>
+<p>Preview screenshots are not part of the package. The developer adds them on the app’s
+<strong>Details</strong> tab in the store portal, one image at a time: up to 10, as JPEG or PNG up to 1 MB
+or GIF up to 2 MB, each at most 4096 pixels wide and high.</p>
 </section>
 <section id="config-file">
 <h3>Config File<a class="headerlink" href="#config-file" title="Link to this heading"></a></h3>
@@ -276,6 +279,7 @@ python3<span class="w"> </span>Utilities/Scripts/app_packer/min_kernel_version.p
 <span class="w">    </span><span class="s2">"activity"</span>
 <span class="w">  </span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Files Tutorial"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Saves three settings to a file on the watch and reads them back."</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"icon"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Resources/icon_60x60.png"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"binary"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Files_0.1.3-16-ed77913-dirty.uapp"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"appVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.3"</span><span class="p">,</span>
@@ -294,6 +298,13 @@ python3<span class="w"> </span>Utilities/Scripts/app_packer/min_kernel_version.p
 <span class="p">}</span>
 </pre></div>
 </div>
+<p>The store accepts these top-level keys and no others, and refuses an upload whose manifest has
+any other key: <code class="docutils literal notranslate"><span class="pre">manifest_version</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">icon</span></code>, <code class="docutils literal notranslate"><span class="pre">binary</span></code>,
+<code class="docutils literal notranslate"><span class="pre">appVersion</span></code>, <code class="docutils literal notranslate"><span class="pre">minKernelVersion</span></code>, <code class="docutils literal notranslate"><span class="pre">requiredHardware</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsLaps</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsDistance</span></code>,
+<code class="docutils literal notranslate"><span class="pre">supportsTrack</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsHeartbeat</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsElevation</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsStep</span></code>, <code class="docutils literal notranslate"><span class="pre">supportsSpeed</span></code>,
+<code class="docutils literal notranslate"><span class="pre">customMeasures</span></code> and <code class="docutils literal notranslate"><span class="pre">stravaExport</span></code>, all required, and <code class="docutils literal notranslate"><span class="pre">configFile</span></code> and <code class="docutils literal notranslate"><span class="pre">configFields</span></code>
+(see <em>Configuration Fields</em>). <code class="docutils literal notranslate"><span class="pre">validate_app_config.py</span> <span class="pre">--check</span> <span class="pre">app-manifest.json</span></code> reports any
+other key.</p>
 <p>Watch application config example:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"manifest_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="c1">// Format version of this file. Required; must be 1</span>
@@ -304,7 +315,6 @@ python3<span class="w"> </span>Utilities/Scripts/app_packer/min_kernel_version.p
 <span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Running"</span><span class="p">,</span><span class="w"> </span><span class="c1">// Name of the activity</span>
 <span class="w">  </span><span class="nt">"icon"</span><span class="p">:</span><span class="w"> </span><span class="s2">"assets/icons/running.png"</span><span class="p">,</span><span class="w"> </span><span class="c1">// Relative path to the activity icon</span>
 <span class="w">  </span><span class="nt">"binary"</span><span class="p">:</span><span class="w"> </span><span class="s2">"running.uapp"</span><span class="p">,</span><span class="w"> </span><span class="c1">// Relative path to the app binary file</span>
-<span class="w">  </span><span class="nt">"previews"</span><span class="p">:</span><span class="w"> </span><span class="s2">"assets/previews/"</span><span class="p">,</span><span class="w"> </span><span class="c1">// Relative path to the previews images</span>
 <span class="w">  </span><span class="nt">"appVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.0.3"</span><span class="p">,</span><span class="w"> </span><span class="c1">// Current version of the app</span>
 <span class="w">  </span><span class="nt">"minKernelVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.4.0"</span><span class="p">,</span><span class="w"> </span><span class="c1">// ABI-derived FLOOR (min_kernel_version.py --stamp/--check via abi_kernel_map.json). Minimum kernel firmware providing the required ABI; may be raised for a firmware-bugfix dependency, never lowered. The mobile app compares it against the watch firmware version (BLE DIS 0x2A26).</span>
 <span class="w">  </span><span class="nt">"requiredHardware"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="c1">// List of hardware features required for the app to function</span>
