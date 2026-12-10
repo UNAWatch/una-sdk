@@ -164,9 +164,14 @@ bool SettingsSerializer::save(const Settings &settings)
 
     writer.endMap();
 
-    file->flush();
-    file->close();
-
+    // Close the file even when a write or the flush failed.
+    const bool written = !writer.isError();
+    const bool flushed = file->flush();
+    const bool closed  = file->close();
+    if (!written || !flushed || !closed) {
+        LOG_ERROR("Can't write %s\n", mPath);
+        return false;
+    }
     return true;
 }
 

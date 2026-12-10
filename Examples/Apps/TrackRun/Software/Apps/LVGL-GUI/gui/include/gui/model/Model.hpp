@@ -342,6 +342,7 @@ private:
     uint16_t        mChosenWorkout  = 0;
     int16_t         mArmedWorkout   = kNoWorkout;
     int16_t         mStartedWorkout = kNoWorkout;  ///< What the last start used up
+    bool            mStartPending   = false;       ///< A start was sent; its state hasn't come
     bool            mStepCard       = false;
     static constexpr uint8_t kPopups = 5;  ///< Popup kinds besides None
     Popup           mWaiting[kPopups] {};

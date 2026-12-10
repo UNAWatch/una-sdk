@@ -596,7 +596,9 @@ void Service::handleEvent(const CustomMessage::SettingsSave& event)
     mSettings = event.settings;
     mSettings.lastLane = lane;
     if (!mSettingsSerializer.save(mSettings)) {
+        // They apply until the app closes; the GUI says so.
         LOG_ERROR("Settings not saved\n");
+        SDK::send_msg<CustomMessage::SettingsSaveFailed>(mKernel);
     }
 
     if (updCaps) {

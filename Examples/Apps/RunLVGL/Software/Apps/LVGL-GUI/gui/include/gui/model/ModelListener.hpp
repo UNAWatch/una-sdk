@@ -46,6 +46,9 @@ public:
     /// The service could not start the track. By default the screen gives way
     /// to the "not started" result (see Screen).
     virtual void onTrackStartFailed() {}
+    /// The settings could not be saved; they apply until the app closes.
+    /// By default the screen gives way to the "not saved" notice (see Screen).
+    virtual void onSettingsSaveFailed() {}
     virtual void onTrackSaveResult(CustomMessage::TrackSaveResult::Result result) { (void)result; }
     virtual void onTrackData(const Track::Data& data) { (void)data; }
     virtual void onLapChanged(uint8_t lapEnd) { (void)lapEnd; }

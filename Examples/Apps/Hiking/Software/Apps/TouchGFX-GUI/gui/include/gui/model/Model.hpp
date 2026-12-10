@@ -103,6 +103,11 @@ public:
     /// True once, after showStartFailed(): the TrackSaved screen shows the
     /// failed start rather than saving the track.
     bool takeStartFailed();
+    /// Show that the settings could not be saved: the TrackSaved screen,
+    /// in its "not saved" form, which leads to the main screen.
+    void showSettingsNotSaved();
+    /// True once, after showSettingsNotSaved().
+    bool takeSettingsNotSaved();
     bool isTrackActive() const;
     void trackPause();
     void trackResume();
@@ -177,6 +182,8 @@ private:
     Track::State           mTrackState      {};
     ActivitySummary        mActivitySummary {};  ///< Copied from the last SUMMARY
     bool                   mStartFailed     = false;
+    bool                   mSettingsNotSaved = false;
+    bool                   mStartPending     = false;  ///< A start was sent; its state hasn't come
     Track::Data            mTrackData       {};
 };
 

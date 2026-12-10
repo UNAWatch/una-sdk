@@ -11,6 +11,7 @@
 
 #include "ActivitySummarySerializer.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cinttypes>
 #include <cstdlib>
@@ -21,6 +22,13 @@
 #define LOG_MODULE_PRX      "ActivitySummarySerializer"
 #define LOG_MODULE_LEVEL    LOG_LEVEL_DEBUG
 #include "SDK/UnaLogger/Logger.h"
+
+namespace
+{
+// The most laps a summary holds: save() writes no more, and load() rejects a
+// file that claims more as corrupt.
+constexpr uint32_t kMaxLaps = 500;
+} // namespace
 
 ActivitySummarySerializer::ActivitySummarySerializer(const SDK::Kernel& kernel,
     const char* pathToFile) :
@@ -70,9 +78,12 @@ bool ActivitySummarySerializer::save(const ActivitySummary& summary)
     }
     writer.endArray();
 
-    writer.add("lap_count", static_cast<uint32_t>(summary.laps.size()));
+    // No more laps than load() accepts; the activity file keeps them all.
+    const size_t lapCount = std::min(summary.laps.size(), static_cast<size_t>(kMaxLaps));
+    writer.add("lap_count", static_cast<uint32_t>(lapCount));
     writer.startArray("laps");
-    for (const LapSummary& lap : summary.laps) {
+    for (size_t i = 0; i < lapCount; ++i) {
+        const LapSummary& lap = summary.laps[i];
         writer.startMap();
         writer.add("dur", static_cast<uint32_t>(lap.duration));
         writer.add("hr_avg", lap.hrAvg);
@@ -83,9 +94,14 @@ bool ActivitySummarySerializer::save(const ActivitySummary& summary)
 
     writer.endMap();
 
-    file->flush();
-    file->close();
-
+    // Close the file even when a write or the flush failed.
+    const bool written = !writer.isError();
+    const bool flushed = file->flush();
+    const bool closed  = file->close();
+    if (!written || !flushed || !closed) {
+        LOG_ERROR("Can't write %s\n", mPath);
+        return false;
+    }
     return true;
 }
 
@@ -140,6 +156,21 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
         return false;
     }
 
+    // Checked before anything is read, so a rejected file leaves the summary
+    // as it was. Laps beyond what the "laps" array holds are not read.
+    uint32_t lapCount = 0;
+    reader.get("lap_count", lapCount);
+    if (lapCount > kMaxLaps) {
+        LOG_ERROR("Summary claims %" PRIu32 " laps\n", lapCount);
+        delete[] buffer;
+        return false;
+    }
+    size_t lapsInArray = 0;
+    if (!reader.getArrayLength("laps", lapsInArray)) {
+        lapsInArray = 0;
+    }
+    lapCount = std::min(lapCount, static_cast<uint32_t>(lapsInArray));
+
     // If any fields are missing, just ignore it.
 
 #if defined(SIMULATOR)
@@ -186,8 +217,6 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
     }
 
     // Laps
-    uint32_t lapCount = 0;
-    reader.get("lap_count", lapCount);
     summary.laps.clear();
     summary.laps.reserve(lapCount);
     for (uint32_t i = 0; i < lapCount; ++i) {

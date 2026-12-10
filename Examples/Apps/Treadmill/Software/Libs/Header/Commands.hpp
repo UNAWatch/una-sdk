@@ -40,6 +40,7 @@ namespace CustomMessage {
     constexpr SDK::MessageType::Type ACCESSORY_STATUS          = 0x00000016;
     constexpr SDK::MessageType::Type TRACK_START_FAILED        = 0x00000017;
     constexpr SDK::MessageType::Type TRACK_SAVE_RESULT         = 0x00000018;
+    constexpr SDK::MessageType::Type SETTINGS_SAVE_FAILED      = 0x00000019;
 
     // GUI --> Service
     constexpr SDK::MessageType::Type SETTINGS_SAVE         = 0x0000000A;
@@ -131,6 +132,12 @@ namespace CustomMessage {
     /// track stays INACTIVE.
     struct TrackStartFailed : public SDK::MessageBase {
         TrackStartFailed() : SDK::MessageBase(TRACK_START_FAILED) {}
+    };
+
+    /// The settings file could not be written. The settings still apply
+    /// until the app closes.
+    struct SettingsSaveFailed : public SDK::MessageBase {
+        SettingsSaveFailed() : SDK::MessageBase(SETTINGS_SAVE_FAILED) {}
     };
 
     /// What became of a track stopped to be saved.

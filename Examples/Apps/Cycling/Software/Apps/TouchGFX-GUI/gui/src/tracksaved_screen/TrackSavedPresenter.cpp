@@ -9,9 +9,17 @@ TrackSavedPresenter::TrackSavedPresenter(TrackSavedView& v)
 
 void TrackSavedPresenter::activate()
 {
-    if (model->takeStartFailed()) {
+    // Take both: a notice left pending would replace the next save.
+    const bool startFailed      = model->takeStartFailed();
+    const bool settingsNotSaved = model->takeSettingsNotSaved();
+    if (startFailed) {
         model->resetIdleTimer();
         view.showStartFailed();
+        return;
+    }
+    if (settingsNotSaved) {
+        model->resetIdleTimer();
+        view.showSettingsNotSaved();
         return;
     }
     model->saveTrack();

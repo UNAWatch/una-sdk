@@ -371,7 +371,11 @@ void Service::handleEvent(const CustomMessage::SettingsSave& event)
 {
     bool updCaps = mSettings.phoneNotifEn != event.settings.phoneNotifEn;
     mSettings = event.settings;
-    mSettingsSerializer.save(event.settings);
+    if (!mSettingsSerializer.save(event.settings)) {
+        // They apply until the app closes; the GUI says so.
+        LOG_ERROR("Settings not saved\n");
+        SDK::send_msg<CustomMessage::SettingsSaveFailed>(mKernel);
+    }
 
     if (updCaps) {
         setCapabilities();

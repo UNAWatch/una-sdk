@@ -185,6 +185,7 @@ bool Model::trackStart()
         LOG_ERROR("Can't send TrackStart\n");
         return false;
     }
+    mStartPending = true;   // until the service reports the track's state
     return true;
 }
 
@@ -199,6 +200,19 @@ bool Model::takeStartFailed()
     const bool failed = mStartFailed;
     mStartFailed = false;
     return failed;
+}
+
+void Model::showSettingsNotSaved()
+{
+    mSettingsNotSaved = true;
+    application().gotoTrackSavedScreenNoTransition();
+}
+
+bool Model::takeSettingsNotSaved()
+{
+    const bool notSaved = mSettingsNotSaved;
+    mSettingsNotSaved = false;
+    return notSaved;
 }
 
 bool Model::isTrackActive() const
@@ -381,6 +395,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
         } break;
 
         case CustomMessage::TRACK_STATE_UPDATE: {
+            mStartPending = false;
             LOG_DEBUG("TRACK_STATE_UPDATE\n");
             auto* msg = static_cast<CustomMessage::TrackStateUpd*>(message);
             if (mTrackState != msg->state) {
@@ -418,8 +433,18 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             }
         } break;
 
+        case CustomMessage::SETTINGS_SAVE_FAILED: {
+            LOG_ERROR("Settings not saved\n");
+            // Not during a track, nor while one is starting: the notice
+            // leads to the main screen.
+            if (mTrackState == Track::State::INACTIVE && !mStartPending) {
+                showSettingsNotSaved();
+            }
+        } break;
+
         case CustomMessage::TRACK_START_FAILED: {
             LOG_ERROR("Track not started\n");
+            mStartPending = false;
             showStartFailed();
         } break;
 

@@ -50,7 +50,7 @@ public:
     /**
      * @brief Save settings to file.
      * @param settings Reference to the Settings structure to save.
-     * @return True if settings saved successfully.
+     * @return True if the whole file was written, flushed and closed.
      */
     bool save(const Settings &settings);
 

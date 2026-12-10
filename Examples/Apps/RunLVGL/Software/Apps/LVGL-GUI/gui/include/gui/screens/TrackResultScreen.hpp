@@ -1,7 +1,8 @@
 /**
  ******************************************************************************
  * @file    TrackResultScreen.hpp
- * @brief   What became of a track: saved, discarded or not started.
+ * @brief   What became of a track: saved, discarded or not started. Also
+ *          says when the settings could not be saved.
  *
  * Port of the Run app's TrackSavedView and TrackDiscardedView, which differ
  * only in text, icon, the service command they issue and where they go next.
@@ -20,7 +21,7 @@
 class TrackResultScreen : public Screen
 {
 public:
-    enum class Result : uint8_t { Saved, Discarded, StartFailed };
+    enum class Result : uint8_t { Saved, Discarded, StartFailed, SettingsNotSaved };
 
     TrackResultScreen(Model& model, Result result);
     ~TrackResultScreen() override;
