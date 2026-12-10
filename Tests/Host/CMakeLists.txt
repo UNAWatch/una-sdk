@@ -38,6 +38,7 @@ add_executable(una-sdk-host-tests
     appconfig/AppConfig_test.cpp
     apps/Running/Settings_test.cpp
     apps/Running/SettingsSerializer_test.cpp
+    apps/Running/ActivitySummarySerializer_test.cpp
     calibration/OutdoorStrideCalibrator_test.cpp
     calibration/StrideLut_test.cpp
     calibration/StrideMath_test.cpp
@@ -87,6 +88,7 @@ add_executable(una-sdk-host-tests
     "${UNA_SDK_ROOT}/Examples/Apps/Alarm/Software/Libs/Sources/AlarmManager.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Timer/Software/Libs/Sources/TimerManager.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Sources/SettingsSerializer.cpp"
+    "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Sources/ActivitySummarySerializer.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Sources/ActivityWriter.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Sources/RunAlerts.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Calibration/OutdoorStrideCalibrator.cpp"

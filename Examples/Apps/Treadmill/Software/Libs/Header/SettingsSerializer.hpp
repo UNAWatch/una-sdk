@@ -11,7 +11,7 @@
  * @code{.json}
  * {
  *     "version":1,
- *     "auto_pause_en":false,  // persisted; no GUI toggle until feature is implemented
+ *     "auto_pause_en":false,
  *     "phone_notif_en":true,
  *     "alert_distance_id":0,
  *     "alert_time_id":0,
@@ -28,6 +28,8 @@
  *     }
  * }
  * @endcode
+ *
+ * `auto_pause_en` is stored, but the GUI has no setting for it.
  *
  ******************************************************************************
  */
@@ -62,7 +64,7 @@ public:
     /**
      * @brief Save settings to file.
      * @param settings Reference to the Settings structure to save.
-     * @return True if settings saved successfully.
+     * @return True if the whole file was written, flushed and closed.
      */
     bool save(const Settings &settings);
 

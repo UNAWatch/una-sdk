@@ -7,7 +7,8 @@
 #include <SDK/GUI/CountdownTimer.hpp>
 
 /// What became of a track: "Saving…" until the service says how the save
-/// went, or a track that did not start.
+/// went, or a track that did not start. Also says when the settings could
+/// not be saved.
 class TrackSavedView : public TrackSavedViewBase
 {
 public:
@@ -21,6 +22,8 @@ public:
     void showSaveResult(CustomMessage::TrackSaveResult::Result result);
     /// The track did not start; leads back to the main screen.
     void showStartFailed();
+    /// The settings could not be saved; leads to the main screen.
+    void showSettingsNotSaved();
 
 private:
     void show(TypedTextId heading, bool tick, TypedTextId subtitle);
@@ -34,7 +37,7 @@ private:
     bool                                mWaiting      = false;  ///< A save was sent
     bool                                mAnswered     = false;  ///< The service's result arrived
     bool                                mNothingSaved = false;  ///< ... and it was Empty
-    bool                                mStartFailed  = false;
+    bool                                mBackToMain   = false;  ///< Dismiss to Main, not the summary
 };
 
 #endif // TRACKSAVEDVIEW_HPP

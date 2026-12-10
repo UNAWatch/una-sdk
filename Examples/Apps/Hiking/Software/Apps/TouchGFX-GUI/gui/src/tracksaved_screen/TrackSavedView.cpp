@@ -73,8 +73,15 @@ void TrackSavedView::showSaveResult(CustomMessage::TrackSaveResult::Result resul
 
 void TrackSavedView::showStartFailed()
 {
-    mStartFailed = true;
+    mBackToMain = true;
     show(T_TEXT_START_FAILED, false, T_TEXT_COULDNT_START);
+    mDismissTimer.start();
+}
+
+void TrackSavedView::showSettingsNotSaved()
+{
+    mBackToMain = true;
+    show(T_TEXT_NOT_SAVED, false, T_TEXT_KEPT_UNTIL_CLOSE);
     mDismissTimer.start();
 }
 
@@ -98,7 +105,7 @@ void TrackSavedView::onReplyTimeout()
 void TrackSavedView::onDismiss()
 {
     // Nothing recorded: the summary would be the previous activity's.
-    if (mStartFailed || mNothingSaved) {
+    if (mBackToMain || mNothingSaved) {
         application().gotoMainScreenNoTransition();
     } else {
         application().gotoTrackSummaryScreenNoTransition();

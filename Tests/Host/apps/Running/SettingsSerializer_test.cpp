@@ -108,4 +108,32 @@ TEST(RunningSettingsSerializer, BothAlertsEnabledNormalizesToDistance)
     EXPECT_EQ(settings.alertTimeId, Settings::Alerts::Time::ID_OFF);
 }
 
+TEST(RunningSettingsSerializer, SaveSucceedsAndClosesTheFile)
+{
+    KernelFixture fixture;
+    SettingsSerializer serializer(fixture.kernel, "settings.json");
+    EXPECT_TRUE(serializer.save(Settings {}));
+    EXPECT_EQ(fixture.fileSystem.openHandles["settings.json"], 0u);
+}
+
+TEST(RunningSettingsSerializer, SaveFailsWhenAWriteFailsAndClosesTheFile)
+{
+    KernelFixture fixture;
+    fixture.fileSystem.failWritesAfterBytes = 10;
+
+    SettingsSerializer serializer(fixture.kernel, "settings.json");
+    EXPECT_FALSE(serializer.save(Settings {}));
+    EXPECT_EQ(fixture.fileSystem.openHandles["settings.json"], 0u);
+}
+
+TEST(RunningSettingsSerializer, SaveFailsWhenTheFlushFailsAndClosesTheFile)
+{
+    KernelFixture fixture;
+    fixture.fileSystem.flushGate = [](const std::string&) { return false; };
+
+    SettingsSerializer serializer(fixture.kernel, "settings.json");
+    EXPECT_FALSE(serializer.save(Settings {}));
+    EXPECT_EQ(fixture.fileSystem.openHandles["settings.json"], 0u);
+}
+
 } // namespace

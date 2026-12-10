@@ -66,6 +66,7 @@ enum class ScreenId : uint8_t {
     TrackSaved,
     TrackDiscarded,
     TrackStartFailed,
+    SettingsNotSaved,
     TrackSummary,
 };
 

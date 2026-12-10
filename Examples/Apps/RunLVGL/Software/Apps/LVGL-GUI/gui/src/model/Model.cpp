@@ -247,6 +247,7 @@ bool Model::trackStart(bool intervalsMode)
         mArmedWorkout = armed;   // not used up: nothing started
         return false;
     }
+    mStartPending = true;   // until the service reports the track's state
     return true;
 }
 
@@ -542,6 +543,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
         } break;
 
         case CustomMessage::TRACK_STATE_UPDATE: {
+            mStartPending = false;
             auto* msg = static_cast<CustomMessage::TrackStateUpd*>(message);
             if (mTrackState != msg->state) {
                 mTrackState = msg->state;
@@ -598,8 +600,18 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             }
         } break;
 
+        case CustomMessage::SETTINGS_SAVE_FAILED: {
+            LOG_ERROR("Settings not saved\n");
+            // Not during a track, nor while one is starting: the notice
+            // leads to the main screen.
+            if (mTrackState == Track::State::INACTIVE && !mStartPending) {
+                modelListener->onSettingsSaveFailed();
+            }
+        } break;
+
         case CustomMessage::TRACK_START_FAILED: {
             LOG_ERROR("Track not started\n");
+            mStartPending = false;
             // Nothing started: the workout the start used up is armed
             // again, unless another has been armed since.
             if (mArmedWorkout == kNoWorkout) {

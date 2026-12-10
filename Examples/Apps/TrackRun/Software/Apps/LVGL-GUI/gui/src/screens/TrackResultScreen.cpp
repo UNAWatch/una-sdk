@@ -1,7 +1,8 @@
 /**
  ******************************************************************************
  * @file    TrackResultScreen.cpp
- * @brief   What became of a track: saved, discarded or not started.
+ * @brief   What became of a track: saved, discarded or not started. Also
+ *          says when the settings could not be saved.
  ******************************************************************************
  */
 
@@ -54,6 +55,9 @@ void TrackResultScreen::build()
         case Result::StartFailed:
             show("Failed", false, "Couldn't start.\nTry again.");
             break;
+        case Result::SettingsNotSaved:
+            show("Not saved", false, "Kept until the\napp closes");
+            break;
     }
 }
 
@@ -78,6 +82,7 @@ void TrackResultScreen::onShow()
             mModel.discardTrack();
             break;
         case Result::StartFailed:
+        case Result::SettingsNotSaved:
             mModel.resetIdleTimer();
             break;
     }
@@ -135,6 +140,9 @@ void TrackResultScreen::dismissCb(lv_timer_t* t)
             ScreenManager::instance().goTo(self->mNothingSaved ? ScreenId::Main : ScreenId::TrackSummary);
             break;
         case Result::Discarded:   self->mModel.exitApp(); break;
-        case Result::StartFailed: ScreenManager::instance().goTo(ScreenId::Main); break;
+        case Result::StartFailed:
+        case Result::SettingsNotSaved:
+            ScreenManager::instance().goTo(ScreenId::Main);
+            break;
     }
 }

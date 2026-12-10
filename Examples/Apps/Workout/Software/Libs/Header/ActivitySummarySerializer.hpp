@@ -59,14 +59,16 @@ public:
     /**
      * @brief Save summary.
      * @param summary: Reference to the Summary structure.
-     * @return True if summary saved successfully.
+     * @return True if the whole summary was written, flushed and closed.
      */
     bool save(const ActivitySummary& summary);
 
     /**
-     * @brief Save summary.
+     * @brief Load summary.
      * @param summary: Reference to load the Summary structure.
-     * @return True if summary read successfully.
+     * @return True if summary read successfully. False leaves @p summary as it
+     *         was if the file is missing, unreadable, not JSON or claims more
+     *         laps than any activity has.
      */
     bool load(ActivitySummary& summary);
 

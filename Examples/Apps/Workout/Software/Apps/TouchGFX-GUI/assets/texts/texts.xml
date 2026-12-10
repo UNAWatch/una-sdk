@@ -214,6 +214,9 @@
       <Text Id="TEXT_COULDNT_START" Alignment="Left" TypographyId="Poppins_Regular_18">
         <Translation Language="GB">Couldn't start.&#10;Try again.</Translation>
       </Text>
+      <Text Id="TEXT_KEPT_UNTIL_CLOSE" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Kept until the&#10;app closes</Translation>
+      </Text>
       <Text Id="TEXT_ACTIVITY_UPLOADED" Alignment="Left" TypographyId="Poppins_Regular_18">
         <Translation Language="GB">Activity has&#10;been saved</Translation>
       </Text>

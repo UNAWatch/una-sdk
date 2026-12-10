@@ -24,6 +24,11 @@ void Screen::onTrackStartFailed()
     ScreenManager::instance().goTo(ScreenId::TrackStartFailed);
 }
 
+void Screen::onSettingsSaveFailed()
+{
+    ScreenManager::instance().goTo(ScreenId::SettingsNotSaved);
+}
+
 void Screen::create()
 {
     if (mRoot) {
