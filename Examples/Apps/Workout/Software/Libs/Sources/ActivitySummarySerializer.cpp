@@ -220,17 +220,18 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
 
         uint32_t dur = 0;
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].dur", i);
-        if (!reader.get(query, dur)) {
-            break;   // the file holds fewer laps than it claims
-        }
+        bool found = reader.get(query, dur);
         lap.duration = static_cast<time_t>(dur);
 
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].hr_avg", i);
-        reader.get(query, lap.hrAvg);
+        found |= reader.get(query, lap.hrAvg);
 
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].hr_max", i);
-        reader.get(query, lap.hrMax);
+        found |= reader.get(query, lap.hrMax);
 
+        if (!found) {
+            break;   // no such lap: the file holds fewer than it claims
+        }
         summary.laps.push_back(lap);
     }
 

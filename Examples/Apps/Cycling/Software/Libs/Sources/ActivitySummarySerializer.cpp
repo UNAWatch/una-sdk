@@ -199,17 +199,18 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
 
         uint32_t dur = 0;
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].dur", i);
-        if (!reader.get(query, dur)) {
-            break;   // the file holds fewer laps than it claims
-        }
+        bool found = reader.get(query, dur);
         lap.duration = static_cast<time_t>(dur);
 
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].dist", i);
-        reader.get(query, lap.distance);
+        found |= reader.get(query, lap.distance);
 
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].speed", i);
-        reader.get(query, lap.speed);
+        found |= reader.get(query, lap.speed);
 
+        if (!found) {
+            break;   // no such lap: the file holds fewer than it claims
+        }
         summary.laps.push_back(lap);
     }
 
