@@ -93,9 +93,15 @@ python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --check ap
 `--stamp` raises the value to the floor and keeps a higher one. A higher value is allowed when the
 app needs a specific firmware fix; a lower one is not.
 
-### Validate config fields
+### Validate the manifest
 
-If the manifest has `configFields`:
+The store refuses an upload whose manifest has a key it doesn't accept. Check every manifest:
+
+```bash
+python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check app-manifest.json
+```
+
+If the manifest has `configFields`, also compare them with the app's field table:
 
 ```bash
 python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check app-manifest.json \
@@ -130,8 +136,7 @@ A zip holding, at its root:
 - `app-manifest.json`;
 - the icon named by `icon` (a PNG; the app's `Resources/icon_60x60.png` is the usual source).
 
-Optionally, add preview screenshots in a `previews/` folder named by a `"previews"` key. Scripted
-simulator screenshots work well for this (skill `una-simulator`).
+Nothing else goes in: preview screenshots aren't part of the upload (see the hand-over).
 
 Stage the files in a new temporary folder, so nothing from an earlier release goes in and no
 existing folder is touched. If `MyApp_1.2.0.zip` already exists, ask the developer before
@@ -177,6 +182,11 @@ Then the steps they take on the store:
 1. Open the app's page and go to the **Version** tab.
 2. Click **Upload New** and choose the zip.
 3. After the upload succeeds, click **Release**, then **Confirm and Publish**.
+
+Preview screenshots are added on the app's **Details** tab, under **Preview images of your app**,
+one image at a time, then **Save Changes**. The store takes up to 10: JPEG or PNG up to 1 MB, or
+GIF up to 2 MB, each at most 4096 pixels wide and high. Scripted simulator screenshots work well
+(skill `una-simulator`); offer to make them.
 
 ## Open-source apps: contributing to the SDK
 

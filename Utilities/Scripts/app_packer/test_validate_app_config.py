@@ -123,6 +123,7 @@ def declare(mutate=None):
         mutate(manifest)
     errors = v.Errors()
     v.validate_manifest_version(manifest, errors)
+    v.validate_top_level_keys(manifest, errors)
     v.validate_declaration(manifest, errors)
     return errors.items
 
@@ -142,6 +143,20 @@ check("rejects manifest_version as a string",
       bool(declare(lambda m: m.update(manifest_version="1"))))
 check("rejects manifest_version as a bool",
       bool(declare(lambda m: m.update(manifest_version=True))))
+
+# top-level keys
+check("accepts every key the store accepts",
+      not declare(lambda m: m.update(
+          {k: "x" for k in v.STORE_MANIFEST_KEYS - set(m)})))
+check("rejects a 'previews' key",
+      bool(declare(lambda m: m.update(previews="previews/"))))
+check("points a 'previews' key at the store portal",
+      any("store portal" in e
+          for e in declare(lambda m: m.update(previews="previews/"))))
+check("rejects an unknown key",
+      bool(declare(lambda m: m.update(screenshots=[]))))
+check("rejects a key that differs only in case",
+      bool(declare(lambda m: m.update(AppVersion="1.0.0"))))
 
 # configFile
 check("rejects a configFile with a path",
