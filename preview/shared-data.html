@@ -308,7 +308,7 @@ first, which reopens the very window the idiom exists to close.</p>
 file, moves the current good file aside to <code class="docutils literal notranslate"><span class="pre">.bak</span></code> (clearing any stale <code class="docutils literal notranslate"><span class="pre">.bak</span></code> first, because
 of the rename rule above), renames the temporary into place, and has its reader fall back to
 the <code class="docutils literal notranslate"><span class="pre">.bak</span></code> when the primary will not parse
-(<a class="reference download internal" download="" href="_downloads/9ba35c20d7b937a1b85f4b978f19311f/RecordingMarker.cpp"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">RecordingMarker.cpp:82-140</span></code></span></a>). A crash at any
+(<a class="reference download internal" download="" href="_downloads/9ba35c20d7b937a1b85f4b978f19311f/RecordingMarker.cpp"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">RecordingMarker.cpp:82-153</span></code></span></a>). A crash at any
 single step leaves at least one intact copy. Copy that shape when the file matters.</p>
 <p>Be clear-eyed about what the calibration store does <em>not</em> do. <code class="docutils literal notranslate"><span class="pre">OutdoorStrideCalibrator</span></code>
 overwrites <code class="docutils literal notranslate"><span class="pre">stride.json</span></code> in place, truncating on open, so a power loss mid-write leaves a

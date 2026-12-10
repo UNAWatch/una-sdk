@@ -9,8 +9,8 @@
 
 #include "SDK/Fit/FitWriter.hpp"
 
+#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 namespace SDK::Fit {
@@ -55,8 +55,26 @@ namespace {
         if (nl == nullptr) {
             return false;
         }
+        // The offset line must be all decimal digits and fit in 32 bits. A
+        // missing or garbled offset is unparseable, not 0: 0 marks a file for
+        // deletion (see markForDeletion()).
+        const char* digit = nl + 1;
+        uint64_t    value = 0;
+        if (*digit < '0' || *digit > '9') {
+            return false;
+        }
+        for (; *digit >= '0' && *digit <= '9'; ++digit) {
+            value = value * 10 + static_cast<uint64_t>(*digit - '0');
+            if (value > UINT32_MAX) {
+                return false;
+            }
+        }
+        if (*digit != '\n' && *digit != '\0') {
+            return false;
+        }
+
         fitPath.assign(buff, static_cast<size_t>(nl - buff));
-        offset = static_cast<uint32_t>(std::strtoul(nl + 1, nullptr, 10));
+        offset = static_cast<uint32_t>(value);
         return !fitPath.empty();
     }
 }  // namespace
@@ -133,6 +151,11 @@ bool RecordingMarker::update(uint32_t offset)
     return write(mActiveFitPath.c_str(), offset);
 }
 
+bool RecordingMarker::markForDeletion(const char* fitPath)
+{
+    return write(fitPath, kDeleteOffset);
+}
+
 bool RecordingMarker::read(std::string& fitPath, uint32_t& offset) const
 {
     // Primary first; if it is missing or torn (0 bytes / unparseable after a
@@ -166,6 +189,20 @@ RecordingMarker::RecoverResult RecordingMarker::recover()
     uint32_t    dataEnd = 0;
     if (!read(fitPath, dataEnd)) {
         return result;   // no marker -> nothing to recover
+    }
+
+    if (dataEnd == kDeleteOffset) {
+        // A discarded recording whose delete failed: delete it now. While it
+        // still cannot be deleted, keep the marker so the next boot retries.
+        if (mFs.exist(fitPath.c_str())) {
+            if (!mFs.remove(fitPath.c_str())) {
+                return result;
+            }
+            result.deleted = true;
+            result.path    = fitPath;
+        }
+        remove();
+        return result;
     }
 
     auto file = mFs.file(fitPath.c_str());
