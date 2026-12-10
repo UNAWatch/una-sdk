@@ -131,6 +131,9 @@ public:
     /// be chosen again. The service may still fail to start the track; it
     /// then says so (ModelListener::onTrackStartFailed()).
     bool trackStart(bool intervalsMode);
+    /// The start countdown is shown (true) or has closed (false). No
+    /// settings notice replaces it.
+    void setCountingDown(bool shown) { mCountingDown = shown; }
     /// What Start runs now (RunAlerts::startMode(), as the service decides).
     /// @p intervalsRequested: Start came from the Intervals menu.
     RunAlerts::StartMode startMode(bool intervalsRequested) const;
@@ -296,6 +299,7 @@ private:
     int16_t         mArmedWorkout   = kNoWorkout;
     int16_t         mStartedWorkout = kNoWorkout;  ///< What the last start used up
     bool            mStartPending   = false;       ///< A start was sent; its state hasn't come
+    bool            mCountingDown   = false;       ///< The start countdown is shown
     bool            mStepCard       = false;
     static constexpr uint8_t kPopups = 4;  ///< Popup kinds besides None
     Popup           mWaiting[kPopups] {};

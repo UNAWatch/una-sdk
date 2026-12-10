@@ -137,6 +137,9 @@ public:
     void showSettingsNotSaved();
     /// True once, after showSettingsNotSaved().
     bool takeSettingsNotSaved();
+    /// The start countdown is shown (true) or has closed (false). No
+    /// settings notice replaces it.
+    void setCountingDown(bool shown) { mCountingDown = shown; }
     /// What Start runs now (RunAlerts::startMode(), as the service decides).
     /// @p intervalsRequested: Start came from the Intervals menu.
     RunAlerts::StartMode startMode(bool intervalsRequested) const;
@@ -294,6 +297,7 @@ private:
     bool                   mStartFailed           = false;
     bool                   mSettingsNotSaved      = false;
     bool                   mStartPending          = false;  ///< A start was sent; its state hasn't come
+    bool                   mCountingDown          = false;  ///< The start countdown is shown
     Track::Data            mTrackData             {};
 
     // Structured workouts

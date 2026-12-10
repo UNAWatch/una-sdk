@@ -602,9 +602,10 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
 
         case CustomMessage::SETTINGS_SAVE_FAILED: {
             LOG_ERROR("Settings not saved\n");
-            // Not during a track, nor while one is starting: the notice
-            // leads to the main screen.
-            if (mTrackState == Track::State::INACTIVE && !mStartPending) {
+            // Not during a track, nor while one is counting down or
+            // starting: the notice leads to the main screen.
+            if (mTrackState == Track::State::INACTIVE && !mStartPending
+                && !mCountingDown) {
                 modelListener->onSettingsSaveFailed();
             }
         } break;

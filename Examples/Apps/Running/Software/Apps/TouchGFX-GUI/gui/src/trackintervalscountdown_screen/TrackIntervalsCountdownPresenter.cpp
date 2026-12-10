@@ -10,6 +10,7 @@ TrackIntervalsCountdownPresenter::TrackIntervalsCountdownPresenter(TrackInterval
 void TrackIntervalsCountdownPresenter::activate()
 {
     model->resetIdleTimer();
+    model->setCountingDown(true);
 
     if (isWorkout()) {
         const size_t armed = static_cast<size_t>(model->getArmedWorkout());
@@ -40,7 +41,8 @@ bool TrackIntervalsCountdownPresenter::isRunWalk() const
 
 void TrackIntervalsCountdownPresenter::deactivate()
 {
-
+    // Cancelled or started: either way the countdown is over.
+    model->setCountingDown(false);
 }
 
 void TrackIntervalsCountdownPresenter::startTrack()

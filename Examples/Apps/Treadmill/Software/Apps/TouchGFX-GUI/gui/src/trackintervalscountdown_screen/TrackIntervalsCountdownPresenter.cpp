@@ -10,13 +10,15 @@ TrackIntervalsCountdownPresenter::TrackIntervalsCountdownPresenter(TrackInterval
 void TrackIntervalsCountdownPresenter::activate()
 {
     model->resetIdleTimer();
+    model->setCountingDown(true);
 
     view.setIntervals(model->getSettings().intervals, model->isUnitsImperial());
 }
 
 void TrackIntervalsCountdownPresenter::deactivate()
 {
-
+    // Cancelled or started: either way the countdown is over.
+    model->setCountingDown(false);
 }
 
 void TrackIntervalsCountdownPresenter::startTrack()
