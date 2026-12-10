@@ -640,6 +640,13 @@ void Service::startTrack(std::time_t utc)
     info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
     info.devID = DEV_ID;
     info.appID = APP_ID;
+    // A run whose save failed earlier in this session left its recovery marker.
+    // Finish that activity first, as at launch, before the new run's marker
+    // replaces it.
+    if (mActivityWriter.recoverInterrupted()) {
+        LOG_INFO("Recovered an unfinished activity\n");
+        notifyNewActivity();
+    }
     mActivityWriter.start(info);
 
     mTrackState = Track::State::ACTIVE;

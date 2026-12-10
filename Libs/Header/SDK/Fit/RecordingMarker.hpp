@@ -12,7 +12,9 @@
  * boundary via SDK::Fit::FitWriter::recover().
  *
  * The on-disk format is deliberately trivial and robust: the .fit path on the
- * first line, the decimal offset on the second.
+ * first line, the decimal offset on the second. An offset of 0 (no real record
+ * boundary is below the 14-byte FIT header) marks a discarded recording whose
+ * delete failed: recover() deletes that file instead of finalizing it.
  *
  * write()/update() are crash-atomic: the new marker is staged to a ".tmp"
  * sibling (flushed + closed) and then published by rotating the previous good
@@ -46,7 +48,8 @@ public:
     /// Result of a recover() attempt.
     struct RecoverResult {
         bool        recovered = false;  ///< true iff an interrupted .fit was finalized
-        std::string path;               ///< the recovered .fit path (valid iff recovered)
+        bool        deleted   = false;  ///< true iff a discarded .fit was deleted
+        std::string path;               ///< that .fit's path (valid iff recovered or deleted)
     };
 
     /// @param fs           File system used to read/write the marker + .fit.
@@ -61,6 +64,10 @@ public:
     /// only the offset. Fails if write() was never called.
     bool update(uint32_t offset);
 
+    /// Record @p fitPath as a discarded recording to delete, so recover()
+    /// deletes it instead of finalizing it. Flushed before return.
+    bool markForDeletion(const char* fitPath);
+
     /// Read the marker into @p fitPath / @p offset. Returns false when the
     /// marker is absent or unreadable.
     bool read(std::string& fitPath, uint32_t& offset) const;
@@ -69,7 +76,9 @@ public:
     void remove();
 
     /// Full recover orchestration: if the marker exists, open the .fit it names
-    /// and finalize it via FitWriter::recover(file, offset). The marker is
+    /// and finalize it via FitWriter::recover(file, offset). A marker written by
+    /// markForDeletion() instead has its .fit deleted; if the delete fails, the
+    /// marker is kept so the next boot tries again. The marker is
     /// removed afterwards (recovery is one-shot; give up cleanly on a missing
     /// file or a failed recover) -- EXCEPT when the finalized file's close()
     /// fails: the bytes are durable but the handle (and its FatFs lock) stays
@@ -82,6 +91,9 @@ private:
     SDK::Interface::IFileSystem& mFs;
     std::string                  mMarkerPath;   ///< "<activityDir>/.recording"
     std::string                  mActiveFitPath;///< last path passed to write()
+
+    /// The marker offset that markForDeletion() writes.
+    static constexpr uint32_t kDeleteOffset = 0;
 };
 
 }  // namespace SDK::Fit

@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -480,4 +481,269 @@ TEST(RunningActivityWriter, WritesTheWorkoutFollowed)
                   intensities[i]);
     }
     EXPECT_EQ(steps[1]->fields.at(fit::field::WorkoutStep::DurationValue.fieldDefNum).u(), 40000u);
+}
+
+namespace {
+
+bool endsWithFit(const std::string& path)
+{
+    return path.size() > 4 && path.compare(path.size() - 4, 4, ".fit") == 0;
+}
+
+uint32_t markerOffset(SDK::TestSupport::InMemoryFileSystem& fs)
+{
+    fit::RecordingMarker m(fs, "Activity");
+    std::string path;
+    uint32_t    offset = 0;
+    EXPECT_TRUE(m.read(path, offset)) << "marker present";
+    return offset;
+}
+
+ActivityWriter::RecordData hrRecord(std::time_t timestamp)
+{
+    ActivityWriter::RecordData rec;
+    rec.timestamp = timestamp;
+    rec.set(ActivityWriter::RecordData::Field::HEART_RATE);
+    rec.heartRate = 120;
+    return rec;
+}
+
+ActivityWriter::LapData lapAt(std::time_t timestamp, std::time_t timeStart)
+{
+    ActivityWriter::LapData lap;
+    lap.timestamp = timestamp;
+    lap.timeStart = timeStart;
+    lap.duration  = static_cast<float>(timestamp - timeStart);
+    lap.elapsed   = lap.duration;
+    return lap;
+}
+
+}  // namespace
+
+// A write that fails part-way leaves a torn record at the end of the .fit. The
+// marker must stay at the last checkpoint before it, so recovery cuts the torn
+// record off.
+TEST(RunningActivityWriter, FailedWriteKeepsMarkerAtLastGoodRecord)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    w.addRecord(hrRecord(info.timestamp));
+    w.addLap(lapAt(info.timestamp + 1, info.timestamp));  // checkpoint
+    const uint32_t goodEnd = markerOffset(fx.fileSystem);
+
+    // The next record's write lands only 5 bytes, then fails.
+    fx.fileSystem.failWritesAfterBytes = fx.fileSystem.bytesWritten + 5;
+    fx.fileSystem.tornWriteAtFailure   = true;
+    w.addRecord(hrRecord(info.timestamp + 2));
+    fx.fileSystem.failWritesAfterBytes = static_cast<size_t>(-1);
+
+    w.addLap(lapAt(info.timestamp + 3, info.timestamp + 1));  // would checkpoint
+    EXPECT_EQ(markerOffset(fx.fileSystem), goodEnd)
+        << "no checkpoint past a failed write";
+
+    ActivityWriter fresh(fx.kernel, "Activity");
+    ASSERT_TRUE(fresh.recoverInterrupted());
+    testfit::FitReader r(findFitFile(fx.fileSystem));
+    EXPECT_TRUE(r.ok()) << "the torn record is cut off";
+    EXPECT_TRUE(r.crcValid());
+    EXPECT_EQ(r.withGlobal(fit::mesgNum(fit::MesgNum::Record)).size(), 1u);
+}
+
+// UNA-83: if the flush at start() fails, the marker is created at the next
+// checkpoint instead of never.
+TEST(RunningActivityWriter, FailedFirstFlushStillCreatesMarker)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    fx.fileSystem.flushGate = [](const std::string& path) { return !endsWithFit(path); };
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath)) << "no marker for unflushed data";
+
+    fx.fileSystem.flushGate = nullptr;
+    w.addRecord(hrRecord(info.timestamp + 30));  // the first periodic checkpoint
+    ASSERT_TRUE(fx.fileSystem.exist(kMarkerPath));
+
+    // Crash, then recover.
+    ActivityWriter fresh(fx.kernel, "Activity");
+    ASSERT_TRUE(fresh.recoverInterrupted());
+    testfit::FitReader r(findFitFile(fx.fileSystem));
+    EXPECT_TRUE(r.ok());
+    EXPECT_TRUE(r.crcValid());
+    EXPECT_EQ(r.withGlobal(fit::mesgNum(fit::MesgNum::Record)).size(), 1u);
+}
+
+// After a failed save, the service recovers the unfinished activity before it
+// starts the next run, so the new run's marker doesn't replace it.
+TEST(RunningActivityWriter, RecoveryBeforeNextStartKeepsFailedSave)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    w.addRecord(hrRecord(info.timestamp));
+    w.addLap(lapAt(info.timestamp + 1, info.timestamp));
+    const std::string firstFit = findFitPath(fx.fileSystem);
+
+    fx.fileSystem.failWritesAfterBytes = fx.fileSystem.bytesWritten;
+    ActivityWriter::TrackData track;
+    track.timestamp = info.timestamp + 1;
+    track.timeStart = info.timestamp;
+    ASSERT_FALSE(w.stop(track));
+    fx.fileSystem.failWritesAfterBytes = static_cast<size_t>(-1);
+
+    // The next run, as Service::startTrack() does it.
+    ASSERT_TRUE(w.recoverInterrupted()) << "the failed save is finished first";
+    info.timestamp += 600;
+    w.start(info);
+
+    const std::vector<uint8_t> first = [&] {
+        const std::string s = fx.fileSystem.readFile(firstFit);
+        return std::vector<uint8_t>(s.begin(), s.end());
+    }();
+    testfit::FitReader r(first);
+    EXPECT_TRUE(r.ok());
+    EXPECT_TRUE(r.crcValid()) << "the first run was finalized";
+
+    fit::RecordingMarker m(fx.fileSystem, "Activity");
+    std::string markerFit;
+    uint32_t    offset = 0;
+    ASSERT_TRUE(m.read(markerFit, offset));
+    EXPECT_NE(markerFit, firstFit) << "the marker now belongs to the new run";
+}
+
+// A save that failed on close() leaves the writer's handle open. Recovery
+// before the next run closes it first, then finishes the file.
+TEST(RunningActivityWriter, RecoveryClosesTheHandleAFailedSaveLeftOpen)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    w.addRecord(hrRecord(info.timestamp));
+    w.addLap(lapAt(info.timestamp + 1, info.timestamp));
+    const std::string fitPath = findFitPath(fx.fileSystem);
+
+    // Fail stop()'s own close of the finished .fit, once. finish() closes the
+    // file internally too, but before it is CRC-complete.
+    bool failed = false;
+    auto& fs    = fx.fileSystem;
+    fs.closeGate = [&failed, &fs](const std::string& path) {
+        if (failed || !endsWithFit(path)) {
+            return true;
+        }
+        const std::string s = fs.readFile(path);
+        testfit::FitReader r(std::vector<uint8_t>(s.begin(), s.end()));
+        failed = r.ok() && r.crcValid();
+        return !failed;
+    };
+    ActivityWriter::TrackData track;
+    track.timestamp = info.timestamp + 1;
+    track.timeStart = info.timestamp;
+    ASSERT_FALSE(w.stop(track));
+    ASSERT_EQ(fx.fileSystem.openHandles[fitPath], 1u) << "the handle is still open";
+
+    ASSERT_TRUE(w.recoverInterrupted());
+    EXPECT_EQ(fx.fileSystem.openHandles[fitPath], 0u);
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
+    testfit::FitReader r(findFitFile(fx.fileSystem));
+    EXPECT_TRUE(r.ok());
+    EXPECT_TRUE(r.crcValid());
+}
+
+TEST(RunningActivityWriter, DiscardDeletesFitAndMarker)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+    w.addRecord(hrRecord(info.timestamp));
+    const std::string fitPath = findFitPath(fx.fileSystem);
+
+    w.discard();
+    EXPECT_FALSE(fx.fileSystem.exist(fitPath.c_str()));
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
+}
+
+// A discarded run whose delete fails is deleted at the next recovery, not
+// recovered as an activity.
+TEST(RunningActivityWriter, DiscardWithFailedDeleteRetriesAtNextRecovery)
+{
+    SDK::TestSupport::KernelFixture fx;
+    {
+        ActivityWriter w(fx.kernel, "Activity");
+        ActivityWriter::AppInfo info;
+        info.timestamp = 1782475200;
+        info.appID     = "running";
+        w.start(info);
+        w.addRecord(hrRecord(info.timestamp));
+
+        fx.fileSystem.removeGate = [](const std::string& path) { return !endsWithFit(path); };
+        w.discard();
+    }
+    const std::string fitPath = findFitPath(fx.fileSystem);
+    ASSERT_FALSE(fitPath.empty()) << "the delete failed";
+    ASSERT_TRUE(fx.fileSystem.exist(kMarkerPath));
+
+    fx.fileSystem.removeGate = nullptr;
+    ActivityWriter fresh(fx.kernel, "Activity");
+    EXPECT_FALSE(fresh.recoverInterrupted()) << "nothing is recovered";
+    EXPECT_FALSE(fx.fileSystem.exist(fitPath.c_str())) << "the discarded run is deleted";
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
+}
+
+// +180 degrees is one past INT32_MAX semicircles; it is written as -180, the
+// same meridian.
+TEST(RunningActivityWriter, Longitude180IsWrittenAsMinus180)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    w.start(info);
+
+    const float longitudes[] = {180.0f, -180.0f, 179.5f};
+    for (size_t i = 0; i < 3; ++i) {
+        ActivityWriter::RecordData rec;
+        rec.timestamp = info.timestamp + static_cast<std::time_t>(i);
+        rec.set(ActivityWriter::RecordData::Field::COORDS);
+        rec.latitude  = 0.0f;
+        rec.longitude = longitudes[i];
+        w.addRecord(rec);
+    }
+    ActivityWriter::TrackData track;
+    track.timestamp = info.timestamp + 3;
+    track.timeStart = info.timestamp;
+    ASSERT_TRUE(w.stop(track));
+
+    testfit::FitReader r(findFitFile(fx.fileSystem));
+    ASSERT_TRUE(r.ok());
+    const auto recs = r.withGlobal(fit::mesgNum(fit::MesgNum::Record));
+    ASSERT_EQ(recs.size(), 3u);
+    const auto lon = [&](size_t i) {
+        return static_cast<int32_t>(static_cast<uint32_t>(
+            recs[i]->fields.at(fit::field::Record::PositionLong.fieldDefNum).u()));
+    };
+    EXPECT_EQ(lon(0), std::numeric_limits<int32_t>::min());
+    EXPECT_EQ(lon(1), std::numeric_limits<int32_t>::min());
+    EXPECT_EQ(lon(2), static_cast<int32_t>(179.5 * (2147483648.0 / 180.0)));
 }

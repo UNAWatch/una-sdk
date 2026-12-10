@@ -292,3 +292,105 @@ TEST(RecordingMarker, RemoveCleansPrimaryBakAndTmp)
     EXPECT_FALSE(fs.exist("Activity/.recording.bak"));
     EXPECT_FALSE(fs.exist("Activity/.recording.tmp"));
 }
+
+// A discarded recording whose delete failed is marked for deletion; recover()
+// deletes it instead of finalizing it as an activity.
+TEST(RecordingMarker, RecoverDeletesFitMarkedForDeletion)
+{
+    InMemoryFileSystem fs;
+    const char* fitPath = "Activity/202606/activity.fit";
+    seedTornFit(fs, fitPath);
+
+    RecordingMarker m(fs, "Activity");
+    ASSERT_TRUE(m.markForDeletion(fitPath));
+
+    const auto res = m.recover();
+    EXPECT_FALSE(res.recovered) << "a discarded recording is never finalized";
+    EXPECT_TRUE(res.deleted);
+    EXPECT_EQ(res.path, fitPath);
+    EXPECT_FALSE(fs.exist(fitPath));
+    EXPECT_FALSE(fs.exist("Activity/.recording"));
+}
+
+TEST(RecordingMarker, FailedDeleteKeepsMarkerForNextBootRetry)
+{
+    InMemoryFileSystem fs;
+    const char* fitPath = "Activity/202606/activity.fit";
+    seedTornFit(fs, fitPath);
+
+    RecordingMarker m(fs, "Activity");
+    ASSERT_TRUE(m.markForDeletion(fitPath));
+
+    fs.removeGate = [fitPath](const std::string& path) { return path != fitPath; };
+    const auto res = m.recover();
+    EXPECT_FALSE(res.recovered);
+    EXPECT_FALSE(res.deleted);
+    EXPECT_TRUE(fs.exist(fitPath));
+    EXPECT_TRUE(fs.exist("Activity/.recording")) << "marker kept for next-boot retry";
+
+    // "Next boot": the delete works.
+    fs.removeGate = nullptr;
+    RecordingMarker m2(fs, "Activity");
+    const auto res2 = m2.recover();
+    EXPECT_TRUE(res2.deleted);
+    EXPECT_FALSE(fs.exist(fitPath));
+    EXPECT_FALSE(fs.exist("Activity/.recording"));
+}
+
+// A missing or garbled offset must not read as 0, which would delete the run.
+TEST(RecordingMarker, GarbledOffsetFallsBackToBakNotDeletion)
+{
+    InMemoryFileSystem fs;
+    const char* fitPath = "Activity/202606/activity.fit";
+    const uint32_t dataEnd = seedTornFit(fs, fitPath);
+
+    RecordingMarker m(fs, "Activity");
+    ASSERT_TRUE(m.write(fitPath, dataEnd));
+    ASSERT_TRUE(m.update(dataEnd));   // the first copy becomes the .bak
+    fs.seedFile("Activity/.recording", std::string(fitPath) + "\n");  // no offset
+
+    std::string path;
+    uint32_t    offset = 0;
+    ASSERT_TRUE(m.read(path, offset));
+    EXPECT_EQ(offset, dataEnd) << "read from the .bak";
+
+    const auto res = m.recover();
+    EXPECT_TRUE(res.recovered);
+    EXPECT_FALSE(res.deleted);
+    EXPECT_TRUE(fs.exist(fitPath));
+}
+
+TEST(RecordingMarker, GarbledOffsetWithoutBakLeavesFitAlone)
+{
+    InMemoryFileSystem fs;
+    const char* fitPath = "Activity/202606/activity.fit";
+    seedTornFit(fs, fitPath);
+    const std::vector<uint8_t> before = bytesOf(fs, fitPath);
+
+    const char* bad[] = {"\n", "x12\n", "12x\n", "-1\n", " 12\n", "99999999999\n"};
+    for (const char* offsetLine : bad) {
+        fs.seedFile("Activity/.recording", std::string(fitPath) + "\n" + offsetLine);
+        RecordingMarker m(fs, "Activity");
+        std::string path;
+        uint32_t    offset = 0;
+        EXPECT_FALSE(m.read(path, offset)) << "offset line [" << offsetLine << "]";
+
+        const auto res = m.recover();
+        EXPECT_FALSE(res.deleted);
+        EXPECT_TRUE(fs.exist(fitPath));
+        EXPECT_EQ(bytesOf(fs, fitPath), before);
+    }
+}
+
+TEST(RecordingMarker, DeletionMarkerForMissingFitIsCleared)
+{
+    InMemoryFileSystem fs;
+    RecordingMarker m(fs, "Activity");
+    ASSERT_TRUE(m.markForDeletion("Activity/gone.fit"));
+
+    const auto res = m.recover();
+    EXPECT_FALSE(res.recovered);
+    EXPECT_FALSE(res.deleted) << "nothing was there to delete";
+    EXPECT_TRUE(res.path.empty());
+    EXPECT_FALSE(fs.exist("Activity/.recording"));
+}

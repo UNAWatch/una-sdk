@@ -70,6 +70,8 @@ public:
     /// Finalize the current activity. Returns true only if the FIT stream and
     /// its finish()/flush/close all succeed.
     bool stop(const TrackData& track);
+    /// Delete the current activity's .fit. If the delete fails, the recovery
+    /// marker records the file, and the next recoverInterrupted() deletes it.
     void discard();
 
     /// Finalize an activity that a previous boot left unfinished (power loss /
@@ -113,6 +115,9 @@ private:
 
     void writeFieldDescription(uint8_t devFieldNum, const char* name,
                                const char* units, SDK::Fit::BaseType baseType);
+    /// Flush, and move the recovery marker to the end of the data, if every
+    /// write so far succeeded. @p utc is the time of the last data written.
+    void checkpoint(std::time_t utc);
     void addMessageEvent(std::time_t t, SDK::Fit::EventType type);
 
     bool createAndOpenFile(std::time_t utc);

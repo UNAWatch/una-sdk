@@ -97,15 +97,12 @@ void ActivityWriter::start(const AppInfo& info)
 
     addMessageEvent(info.timestamp, fit::EventType::Start);
 
-    // Header + all definitions are on disk: flush and drop the recovery marker.
-    // getPosition() here is a clean record boundary, so a crash after this point
-    // is recoverable up to at least the header/definitions. Only write the
-    // marker when begin() succeeded AND the initial flush is durable: a failed
-    // begin()/flush leaves a near-empty/broken or non-durable .fit that the
-    // recovery marker must not point next boot's recover() at.
-    if (begun && mFile->flush()) {
-        mMarker.write(mFile->getPath(), static_cast<uint32_t>(mFile->getPosition()));
-    }
+    // Header + all definitions are written: checkpoint() flushes them and drops
+    // the recovery marker at this clean record boundary, so a crash after this
+    // point is recoverable up to at least the header/definitions. A failed
+    // begin() leaves the FIT writer failed, so no marker points at a broken
+    // .fit; a failed flush leaves the marker to the next checkpoint().
+    checkpoint(info.timestamp);
 }
 
 void ActivityWriter::writeFieldDescription(uint8_t devFieldNum, const char* name,
@@ -145,12 +142,7 @@ void ActivityWriter::addRecord(const RecordData& record)
     // Periodic durability flush: sync to eMMC and advance the marker to this
     // record boundary so a later crash recovers a record-complete file.
     if (record.timestamp - mLastFlushUtc >= skFlushIntervalSec) {
-        // Only advance the marker when the flush durably landed; otherwise keep
-        // the previous good offset (never point recover() past non-durable data).
-        if (mFile->flush()) {
-            mMarker.update(static_cast<uint32_t>(mFile->getPosition()));
-            mLastFlushUtc = record.timestamp;
-        }
+        checkpoint(record.timestamp);
     }
 }
 
@@ -170,12 +162,8 @@ void ActivityWriter::addLap(const LapData& lap)
         .write();
     mLapCounter++;
 
-    // Laps are sparse: flush and advance the marker, but only when the flush
-    // durably landed (else keep the previous good offset).
-    if (mFile->flush()) {
-        mMarker.update(static_cast<uint32_t>(mFile->getPosition()));
-        mLastFlushUtc = lap.timestamp;
-    }
+    // Laps are sparse: checkpoint after every one.
+    checkpoint(lap.timestamp);
 }
 
 bool ActivityWriter::stop(const TrackData& track)
@@ -236,15 +224,42 @@ bool ActivityWriter::stop(const TrackData& track)
 void ActivityWriter::discard()
 {
     mFit.reset();
-    mMarker.remove();
     if (!mFile) {
+        mMarker.remove();
         return;
     }
+
+    // Re-point the marker at the .fit as a file to delete before deleting it.
+    // A crash or a failed delete then leaves it for the next
+    // recoverInterrupted() to delete, rather than to recover as an activity.
+    const bool marked = mMarker.markForDeletion(mFile->getPath());
     if (mFile->isOpen()) {
         mFile->close();
     }
-    mFile->remove();
+    const bool deleted = mFile->remove();
+    if (!deleted) {
+        LOG_ERROR("Failed to delete the discarded activity [%s]\n", mFile->getPath());
+    }
+    // Keep the marker only while it names a file still to delete. If it could
+    // not be re-pointed, it still names this run as one to recover, so it goes
+    // either way.
+    if (deleted || !marked) {
+        mMarker.remove();
+    }
     mFile.reset();
+}
+
+void ActivityWriter::checkpoint(std::time_t utc)
+{
+    // Point the marker only at data that is record-complete and durable. The
+    // FIT writer stops writing after its first failed write, which can leave a
+    // torn record at the end of the file; from then on the marker stays at the
+    // last good checkpoint. write() rather than update(), so a marker that an
+    // earlier failed flush never created is created here.
+    if (mFit && mFit->ok() && mFile->flush()) {
+        mMarker.write(mFile->getPath(), static_cast<uint32_t>(mFile->getPosition()));
+        mLastFlushUtc = utc;
+    }
 }
 
 void ActivityWriter::addMessageEvent(std::time_t t, fit::EventType type)
@@ -262,7 +277,17 @@ bool ActivityWriter::recoverInterrupted()
     // SDK::Fit::RecordingMarker. Recovery needs no sibling .json to register a
     // recovered activity (the kernel's activity registry tracks .fit files
     // only), so this is pure wiring.
+    // A failed stop() can leave this writer's handle on the unfinished .fit
+    // open, and an open handle locks the file against recovery. Close it
+    // first; if it still won't close, leave the marker for a later attempt.
+    if (mFile && mFile->isOpen() && !mFile->close()) {
+        LOG_ERROR("Can't close [%s] to recover it\n", mFile->getPath());
+        return false;
+    }
     const auto result = mMarker.recover();
+    if (result.deleted) {
+        LOG_INFO("Recovery: deleted discarded activity [%s]\n", result.path.c_str());
+    }
     if (result.recovered) {
         LOG_INFO("Recovery: finalized interrupted activity [%s]\n", result.path.c_str());
     }
