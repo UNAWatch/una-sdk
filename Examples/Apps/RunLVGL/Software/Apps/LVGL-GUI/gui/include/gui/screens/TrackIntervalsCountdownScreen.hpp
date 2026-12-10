@@ -24,6 +24,7 @@ public:
     ~TrackIntervalsCountdownScreen() override;
 
     void onShow() override;
+    void onHide() override;
     void onKey(uint8_t code) override;
 
 protected:

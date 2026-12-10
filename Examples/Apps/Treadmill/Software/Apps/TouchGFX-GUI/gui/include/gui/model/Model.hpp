@@ -114,6 +114,9 @@ public:
     void showSettingsNotSaved();
     /// True once, after showSettingsNotSaved().
     bool takeSettingsNotSaved();
+    /// The start countdown is shown (true) or has closed (false). No
+    /// settings notice replaces it.
+    void setCountingDown(bool shown) { mCountingDown = shown; }
     void intervalsNextPhase();
     bool isTrackActive() const;
     void trackPause();
@@ -221,6 +224,7 @@ private:
     bool                   mStartFailed           = false;
     bool                   mSettingsNotSaved      = false;
     bool                   mStartPending          = false;  ///< A start was sent; its state hasn't come
+    bool                   mCountingDown          = false;  ///< The start countdown is shown
     float                  mCalibrationDistanceM  = 0.0f;  ///< Sent by the next saveTrack()
     Track::Data            mTrackData             {};
 

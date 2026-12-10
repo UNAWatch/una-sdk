@@ -157,7 +157,7 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
     }
 
     // Checked before anything is read, so a rejected file leaves the summary
-    // as it was. Laps beyond what the "laps" array holds are not read.
+    // as it was. Reading stops at the first lap the "laps" array lacks.
     uint32_t lapCount = 0;
     reader.get("lap_count", lapCount);
     if (lapCount > kMaxLaps) {
@@ -165,11 +165,6 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
         delete[] buffer;
         return false;
     }
-    size_t lapsInArray = 0;
-    if (!reader.getArrayLength("laps", lapsInArray)) {
-        lapsInArray = 0;
-    }
-    lapCount = std::min(lapCount, static_cast<uint32_t>(lapsInArray));
 
     // If any fields are missing, just ignore it.
 
@@ -225,7 +220,9 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
 
         uint32_t dur = 0;
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].dur", i);
-        reader.get(query, dur);
+        if (!reader.get(query, dur)) {
+            break;   // the file holds fewer laps than it claims
+        }
         lap.duration = static_cast<time_t>(dur);
 
         snprintf(query, sizeof(query), "laps[%" PRIu32 "].hr_avg", i);

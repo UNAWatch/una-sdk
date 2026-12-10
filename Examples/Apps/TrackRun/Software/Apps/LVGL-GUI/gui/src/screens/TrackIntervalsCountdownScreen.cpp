@@ -62,6 +62,7 @@ bool TrackIntervalsCountdownScreen::isRunWalk() const
 void TrackIntervalsCountdownScreen::onShow()
 {
     mModel.resetIdleTimer();
+    mModel.setCountingDown(true);
 
     const bool imperial = mModel.isUnitsImperial();
     char buf[64];
@@ -114,6 +115,12 @@ void TrackIntervalsCountdownScreen::onShow()
     lv_anim_set_exec_cb(&a, &TrackIntervalsCountdownScreen::animExecCb);
     lv_anim_set_completed_cb(&a, &TrackIntervalsCountdownScreen::animReadyCb);
     lv_anim_start(&a);
+}
+
+void TrackIntervalsCountdownScreen::onHide()
+{
+    // Cancelled or started: either way the countdown is over.
+    mModel.setCountingDown(false);
 }
 
 void TrackIntervalsCountdownScreen::onKey(uint8_t code)
