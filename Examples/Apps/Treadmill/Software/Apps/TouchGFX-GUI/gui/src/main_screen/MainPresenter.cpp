@@ -33,9 +33,9 @@ void MainPresenter::onAccessoryStatus(uint8_t state, const char* name)
     view.setAccessoryStatus(state, name);
 }
 
-void MainPresenter::startTrack()
+bool MainPresenter::startTrack()
 {
-    model->trackStart(false);
+    return model->trackStart(false);
 }
 
 void MainPresenter::setPendingIntervalsMode(bool mode)

@@ -229,7 +229,7 @@ RunAlerts::StartMode Model::startMode(bool intervalsRequested) const
 // mTrackData.intervals is pre-populated from settings so that the
 // destination screen has valid data before the first TRACK_DATA_UPDATE
 // arrives from the Service (~1 s after start).
-void Model::trackStart(bool intervalsMode)
+bool Model::trackStart(bool intervalsMode)
 {
     mLapCompare.reset();   // a new run: no lap before its first
     // An armed workout is followed unless Intervals were chosen; either way
@@ -238,7 +238,9 @@ void Model::trackStart(bool intervalsMode)
     // A plain Start runs Run/Walk when it is on; the service makes the same
     // choice from the same settings, so the message stays as it was.
     const bool runWalk = startMode(intervalsMode) == RunAlerts::StartMode::RunWalk;
+    const int16_t armed = mArmedWorkout;
     mArmedWorkout = kNoWorkout;
+    mStartedWorkout = armed;
 
     mTrackData.intervalsMode = intervalsMode || runWalk;
     mTrackData.workoutMode   = workout != kNoWorkout;
@@ -302,7 +304,25 @@ void Model::trackStart(bool intervalsMode)
         }
     }
 
-    SDK::send_msg<CustomMessage::TrackStart>(mKernel, intervalsMode, workout);
+    if (!SDK::send_msg<CustomMessage::TrackStart>(mKernel, intervalsMode, workout)) {
+        LOG_ERROR("Can't send TrackStart\n");
+        mArmedWorkout = armed;   // not used up: nothing started
+        return false;
+    }
+    return true;
+}
+
+void Model::showStartFailed()
+{
+    mStartFailed = true;
+    application().gotoTrackSavedScreenNoTransition();
+}
+
+bool Model::takeStartFailed()
+{
+    const bool failed = mStartFailed;
+    mStartFailed = false;
+    return failed;
 }
 
 void Model::intervalsNextPhase()
@@ -354,12 +374,12 @@ void Model::discardTrack()
 
 bool Model::isTrackSummaryAvailable() const
 {
-    return mActivitySummary != nullptr && mActivitySummary->time != 0;
+    return mActivitySummary.time != 0;
 }
 
 const ActivitySummary& Model::getTrackSummary() const
 {
-    return *mActivitySummary;
+    return mActivitySummary;
 }
 
 
@@ -649,9 +669,26 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             LOG_DEBUG("SUMMARY\n");
             auto* msg = static_cast<CustomMessage::Summary*>(message);
             if (msg->summary) {
-                mActivitySummary = msg->summary;
-                modelListener->onActivitySummary(*mActivitySummary);
+                // A copy: the message only lends the service's summary.
+                mActivitySummary = *msg->summary;
+                modelListener->onActivitySummary(mActivitySummary);
             }
+        } break;
+
+        case CustomMessage::TRACK_START_FAILED: {
+            LOG_ERROR("Track not started\n");
+            // Nothing started: the workout the start used up is armed
+            // again, unless another has been armed since.
+            if (mArmedWorkout == kNoWorkout) {
+                mArmedWorkout = mStartedWorkout;
+            }
+            mStartedWorkout = kNoWorkout;
+            showStartFailed();
+        } break;
+
+        case CustomMessage::TRACK_SAVE_RESULT: {
+            auto* msg = static_cast<CustomMessage::TrackSaveResult*>(message);
+            modelListener->onTrackSaveResult(msg->result);
         } break;
 
         case CustomMessage::WORKOUT_LIST: {

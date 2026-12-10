@@ -99,7 +99,16 @@ public:
     void setPendingIntervalsMode(bool mode);
     bool isPendingIntervalsMode() const;
     const Track::IntervalsData& getPendingAlertIntervals() const;
-    void trackStart(bool intervalsMode);
+    /// False if the start could not be sent: nothing started, and Start can
+    /// be chosen again. The service may still fail to start the track; the
+    /// GUI then shows the "not started" result (see showStartFailed()).
+    bool trackStart(bool intervalsMode);
+    /// Show that the track did not start: the TrackSaved screen, in its
+    /// "not started" form, which leads back to the main screen.
+    void showStartFailed();
+    /// True once, after showStartFailed(): the TrackSaved screen shows the
+    /// failed start rather than saving the track.
+    bool takeStartFailed();
     void intervalsNextPhase();
     bool isTrackActive() const;
     void trackPause();
@@ -107,6 +116,9 @@ public:
     bool isTrackPaused() const;
     const Track::Data& getTrackData() const;
     void saveLap();
+    /// Stop the track to save it, with the distance set by
+    /// setCalibrationDistance(). The TrackSaved screen calls it, so that it is
+    /// the screen showing when the service answers with TRACK_SAVE_RESULT.
     void saveTrack();
     void discardTrack();
 
@@ -122,9 +134,10 @@ public:
     // The Service takes one lap per pause; once it has, the pause
     // menu leaves Lap out until the activity resumes.
     bool isPausedLapTaken() const;
-    /// Post-run Calibrate & Save (§5): send the actual treadmill distance in
-    /// metres (<= 0 means "skip" — finalise with the estimate).
-    void trackCalibrate(float distanceActualM);
+    /// Post-run Calibrate & Save (§5): the actual treadmill distance in metres
+    /// (<= 0 means "skip" — finalise with the estimate), sent by the next
+    /// saveTrack().
+    void setCalibrationDistance(float distanceActualM);
     bool isTrackSummaryAvailable() const;
     const ActivitySummary& getTrackSummary() const;
 
@@ -199,7 +212,9 @@ private:
     bool                   mPendingIntervalsMode  = false;
     Track::IntervalsData   mPendingAlertIntervals {};  ///< Snapshot from last INTERVALS_PHASE_ALERT
     Track::State           mTrackState            {};
-    const ActivitySummary* mActivitySummary = nullptr;
+    ActivitySummary        mActivitySummary       {};  ///< Copied from the last SUMMARY
+    bool                   mStartFailed           = false;
+    float                  mCalibrationDistanceM  = 0.0f;  ///< Sent by the next saveTrack()
     Track::Data            mTrackData             {};
 
     // Calibration snapshot (mirrored from the Service on request).

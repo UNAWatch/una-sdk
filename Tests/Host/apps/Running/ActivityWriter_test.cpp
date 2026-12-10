@@ -682,6 +682,41 @@ TEST(RunningActivityWriter, DiscardDeletesFitAndMarker)
     EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
 }
 
+TEST(RunningActivityWriter, StartReturnsFalseWhenTheFileCannotBeCreated)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    fx.fileSystem.failWriteOpenSuffix = ".fit";
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    EXPECT_FALSE(w.start(info));
+    EXPECT_TRUE(findFitPath(fx.fileSystem).empty());
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
+}
+
+// The file opens but its header can't be written: start() fails and the file
+// is deleted, so no empty activity is left behind.
+TEST(RunningActivityWriter, StartReturnsFalseAndDeletesTheFileWhenTheHeaderFails)
+{
+    SDK::TestSupport::KernelFixture fx;
+    ActivityWriter w(fx.kernel, "Activity");
+
+    fx.fileSystem.failWritesAfterBytes = 0;
+    ActivityWriter::AppInfo info;
+    info.timestamp = 1782475200;
+    info.appID     = "running";
+    EXPECT_FALSE(w.start(info));
+    EXPECT_TRUE(findFitPath(fx.fileSystem).empty()) << "the unwritten .fit is deleted";
+    EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
+
+    // Storage works again: the next start succeeds.
+    fx.fileSystem.failWritesAfterBytes = static_cast<size_t>(-1);
+    EXPECT_TRUE(w.start(info));
+    EXPECT_FALSE(findFitPath(fx.fileSystem).empty());
+}
+
 // A discarded run whose delete fails is deleted at the next recovery, not
 // recovered as an activity.
 TEST(RunningActivityWriter, DiscardWithFailedDeleteRetriesAtNextRecovery)

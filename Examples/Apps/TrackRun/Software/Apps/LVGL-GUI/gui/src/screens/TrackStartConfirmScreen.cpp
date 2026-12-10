@@ -40,8 +40,8 @@ void TrackStartConfirmScreen::onKey(uint8_t code)
             // and Start chosen without a fix: confirming goes straight to the
             // countdown, which starts the track itself.
             ScreenManager::instance().goTo(ScreenId::TrackIntervalsCountdown);
-        } else {
-            mModel.trackStart(false);
+        } else if (mModel.trackStart(false)) {
+            // If the start can't be sent, stay: confirming can be tried again.
             ScreenManager::instance().goTo(ScreenId::Track);
         }
     } else if (code == Btn::R2) {

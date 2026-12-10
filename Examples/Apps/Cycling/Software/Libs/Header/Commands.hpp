@@ -33,6 +33,8 @@ namespace CustomMessage {
     constexpr SDK::MessageType::Type LAP_END            = 0x00000007;
     constexpr SDK::MessageType::Type SUMMARY            = 0x00000008;
     constexpr SDK::MessageType::Type ACCESSORY_STATUS   = 0x00000012;
+    constexpr SDK::MessageType::Type TRACK_START_FAILED = 0x00000009;
+    constexpr SDK::MessageType::Type TRACK_SAVE_RESULT  = 0x00000010;
 
     // GUI --> Service
     constexpr SDK::MessageType::Type SETTINGS_SAVE      = 0x0000000A;
@@ -127,6 +129,32 @@ namespace CustomMessage {
             : TrackStateUpd()
         {
             this->state = state;
+        }
+    };
+
+    /// The track did not start: its activity file could not be created. The
+    /// track stays INACTIVE.
+    struct TrackStartFailed : public SDK::MessageBase {
+        TrackStartFailed() : SDK::MessageBase(TRACK_START_FAILED) {}
+    };
+
+    /// What became of a track stopped to be saved.
+    struct TrackSaveResult : public SDK::MessageBase {
+        enum class Result : uint8_t {
+            Saved,    ///< The activity file is finished and saved.
+            Failed,   ///< It could not be finished; recovery finishes it at the next start.
+            Empty,    ///< Nothing was recorded, so there was nothing to save.
+        };
+        Result result;
+        TrackSaveResult()
+            : SDK::MessageBase(TRACK_SAVE_RESULT)
+            , result(Result::Saved)
+        {}
+
+        explicit TrackSaveResult(Result result)
+            : TrackSaveResult()
+        {
+            this->result = result;
         }
     };
 

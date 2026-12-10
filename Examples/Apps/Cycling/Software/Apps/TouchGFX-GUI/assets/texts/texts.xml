@@ -148,6 +148,24 @@
       <Text Id="TEXT_SAVED" Alignment="Left" TypographyId="Poppins_Regular_18">
         <Translation Language="GB">Saved</Translation>
       </Text>
+      <Text Id="TEXT_SAVING" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Saving…</Translation>
+      </Text>
+      <Text Id="TEXT_NOT_SAVED" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Not saved</Translation>
+      </Text>
+      <Text Id="TEXT_SAVED_NEXT_START" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Saved on the&#10;next app start</Translation>
+      </Text>
+      <Text Id="TEXT_NOTHING_RECORDED" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Nothing was&#10;recorded</Translation>
+      </Text>
+      <Text Id="TEXT_START_FAILED" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Failed</Translation>
+      </Text>
+      <Text Id="TEXT_COULDNT_START" Alignment="Left" TypographyId="Poppins_Regular_18">
+        <Translation Language="GB">Couldn't start.&#10;Try again.</Translation>
+      </Text>
       <Text Id="TEXT_SAVE" Alignment="Left" TypographyId="Poppins_Regular_18">
         <Translation Language="GB">Save &amp; End</Translation>
       </Text>

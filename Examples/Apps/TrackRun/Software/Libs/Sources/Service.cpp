@@ -81,6 +81,7 @@ Service::Service(SDK::Kernel &kernel)
         , mSettings{}
         , mSettingsSerializer(mKernel, "settings.json")
         , mSummary{}
+        , mSummarySent{}
         , mActivitySummarySerializer(mKernel, "Activity/summary.json")
         , mActivityWriter(mKernel, "Activity")
         , mTrackMapBuilder{}
@@ -319,6 +320,13 @@ void Service::run()
                     processTrack();
                 }
             }
+        } else if (mTrackState != Track::State::INACTIVE) {
+            // The kernel stopped the GUI mid-run: it exited, crashed or stopped
+            // responding. Nothing can stop the run now, so save it, as on
+            // COMMAND_APP_STOP, and exit.
+            LOG_WARNING("GUI stopped during a track; saving it and exiting\n");
+            stopTrack(false);
+            return;
         } else {
             // Just wait some time to see if GUI starts
             if (guiInitTimeout.expired()) {
@@ -884,12 +892,37 @@ void Service::sendInitialInfoToGui()
 
     std::memcpy(mHrThresholds, hrThresholds, sizeof(mHrThresholds));
     SDK::send_msg<CustomMessage::SettingsUpd>(mKernel, mSettings, mIsImperial, mTimeFormat12h, hrThresholds, CustomMessage::kHrThresholdsCount);
-    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
+    sendSummary();
     SDK::send_msg<CustomMessage::Battery>(mKernel, static_cast<uint8_t>(mBatterySoc.get()));
+}
+
+void Service::sendSummary()
+{
+    mSummarySent = mSummary;
+    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummarySent);
 }
 
 void Service::startTrack(std::time_t utc)
 {
+    // Create the activity file first: a track that can't be recorded is not
+    // started, and leaves everything as it was. A run whose save failed earlier
+    // in this session left its recovery marker; finish that activity first, as
+    // at launch, before the new run's marker replaces it.
+    if (mActivityWriter.recoverInterrupted()) {
+        LOG_INFO("Recovered an unfinished activity\n");
+        notifyNewActivity();
+    }
+    ActivityWriter::AppInfo info{};
+    info.timestamp = utc;
+    info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
+    info.devID = DEV_ID;
+    info.appID = APP_ID;
+    if (!mActivityWriter.start(info)) {
+        LOG_ERROR("Can't create the activity file; the track is not started\n");
+        SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
+        return;
+    }
+
     // Reset data
     mTrackData = {};
 
@@ -987,20 +1020,6 @@ void Service::startTrack(std::time_t utc)
     mWristTiltDetector.reset();
 
     connectSensors();
-
-    ActivityWriter::AppInfo info{};
-    info.timestamp = utc;
-    info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
-    info.devID = DEV_ID;
-    info.appID = APP_ID;
-    // A run whose save failed earlier in this session left its recovery marker.
-    // Finish that activity first, as at launch, before the new run's marker
-    // replaces it.
-    if (mActivityWriter.recoverInterrupted()) {
-        LOG_INFO("Recovered an unfinished activity\n");
-        notifyNewActivity();
-    }
-    mActivityWriter.start(info);
 
     // The run's distance from the lane, once the FIT file is open (the GPS
     // trace pairs with it). Before the first GPS reading the sensor clock is
@@ -1387,12 +1406,6 @@ void Service::stopTrack(bool discard)
 
         buildPartialSummary();
 
-        // Save summary
-        if (!mActivitySummarySerializer.save(mSummary)) {
-            LOG_ERROR("Can't save activity summary\n");
-        }
-        SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
-
         // Save FIT file
         ActivityWriter::TrackData fitTrack{};
 
@@ -1416,7 +1429,8 @@ void Service::stopTrack(bool discard)
         fitTrack.ascent    = mTrackSrc.ascentM();
         fitTrack.descent   = mTrackSrc.descentM();
 
-        if (mActivityWriter.stop(fitTrack)) {
+        const bool saved = mActivityWriter.stop(fitTrack);
+        if (saved) {
             notifyNewActivity();
             // A scheduled workout counts as done only once its activity is
             // saved, and only if completion was reached. started() again
@@ -1427,16 +1441,31 @@ void Service::stopTrack(bool discard)
                 && !(mSchedule.started(mWorkoutDate, mWorkoutFile) && mSchedule.completed())) {
                 LOG_ERROR("Can't save the workout schedule state\n");
             }
+            // The latest activity's summary, now that the activity is saved.
+            if (!mActivitySummarySerializer.save(mSummary)) {
+                LOG_ERROR("Can't save activity summary\n");
+            }
         } else {
             LOG_ERROR("activity save failed\n");
             // Do NOT notify: the .fit is left unfinished, so the crash-recovery
-            // marker (if any) stays for the next boot to finalize.
+            // marker (if any) stays, and the next launch or track start
+            // finishes it.
         }
 #if TRACKRUN_GPS_TRACE_EN
         mTrace.close();
 #endif
+        // The summary screen shows this run, saved or not.
+        sendSummary();
+        SDK::send_msg<CustomMessage::TrackSaveResult>(mKernel,
+            saved ? CustomMessage::TrackSaveResult::Result::Saved
+                  : CustomMessage::TrackSaveResult::Result::Failed);
     } else {
         mActivityWriter.discard();
+        if (!discard) {
+            // Asked to save, but nothing was recorded.
+            SDK::send_msg<CustomMessage::TrackSaveResult>(mKernel,
+                CustomMessage::TrackSaveResult::Result::Empty);
+        }
 #if TRACKRUN_GPS_TRACE_EN
         mTrace.discard();
 #endif
@@ -1494,7 +1523,7 @@ void Service::pauseTrack(bool pause)
         SDK::send_msg<CustomMessage::TrackStateUpd>(mKernel, mTrackState);
 
         buildPartialSummary();
-        SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
+        sendSummary();
     } else if (!pause && mTrackState == Track::State::PAUSED) {
         // A lap taken in this pause is saved now, before the counters resume,
         // ending where it was taken; see handleEvent(ManualLap).

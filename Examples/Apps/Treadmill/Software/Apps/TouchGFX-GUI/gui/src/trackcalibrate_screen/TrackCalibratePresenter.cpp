@@ -21,9 +21,9 @@ void TrackCalibratePresenter::deactivate()
 
 void TrackCalibratePresenter::applyCalibration(float meters)
 {
-    // Confirm: stop the activity now (the Service snapshots the session and
-    // builds the summary), then fold in the entered distance. Confirming the
-    // seeded estimate is equivalent to saving without correction (ΔD = 0).
-    model->saveTrack();
-    model->trackCalibrate(meters);
+    // Confirm: the TrackSaved screen that follows stops the activity (the
+    // Service snapshots the session and builds the summary), then folds in the
+    // entered distance. Confirming the seeded estimate is equivalent to saving
+    // without correction (ΔD = 0).
+    model->setCalibrationDistance(meters);
 }

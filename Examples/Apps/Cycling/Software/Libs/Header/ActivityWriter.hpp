@@ -98,7 +98,10 @@ public:
 
     ActivityWriter(const SDK::Kernel& kernel, const char* pathToDir);
 
-    void start(const AppInfo& info);
+    /// Create the activity's .fit and write its header and definitions.
+    /// False if the file could not be created or written; the file is then
+    /// deleted, and nothing should be recorded.
+    bool start(const AppInfo& info);
     /// @param autoTrigger true when auto-pause drove the transition rather than
     ///        the rider. Recorded as the timer event's timer_trigger subfield so
     ///        a decoded activity can tell the two apart.

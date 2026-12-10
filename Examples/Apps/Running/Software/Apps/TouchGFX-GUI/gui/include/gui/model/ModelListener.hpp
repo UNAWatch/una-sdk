@@ -31,6 +31,7 @@ public:
     virtual void onRunAlert() {}
     virtual void onIntervalsWorkoutCompleted() {}
     virtual void onActivitySummary(const ActivitySummary& summary) {}
+    virtual void onTrackSaveResult(CustomMessage::TrackSaveResult::Result result) {}
     virtual void onAccessoryStatus(uint8_t state, const char* name) {}  // WP-S4
     virtual void onWorkoutList() {}
     virtual void onWorkoutDetails() {}

@@ -127,7 +127,10 @@ public:
     const Track::IntervalsData& getPendingAlertIntervals() const;
     /// Starts the run Start chose. With @p intervalsMode false a plain Start
     /// runs an armed workout, else Run/Walk when it is on, else a free run.
-    void trackStart(bool intervalsMode);
+    /// False if the start could not be sent: nothing started, and Start can
+    /// be chosen again. The service may still fail to start the track; it
+    /// then says so (ModelListener::onTrackStartFailed()).
+    bool trackStart(bool intervalsMode);
     /// What Start runs now (RunAlerts::startMode(), as the service decides).
     /// @p intervalsRequested: Start came from the Intervals menu.
     RunAlerts::StartMode startMode(bool intervalsRequested) const;
@@ -281,7 +284,7 @@ private:
     Track::IntervalsData   mPendingAlertIntervals {};  ///< Snapshot from last INTERVALS_PHASE_ALERT
     RunAlertInfo           mRunAlert              {};  ///< From the last RUN_ALERT
     Track::State           mTrackState            {};
-    const ActivitySummary* mActivitySummary = nullptr;
+    ActivitySummary        mActivitySummary       {};  ///< Copied from the last SUMMARY
     Track::Data            mTrackData             {};
 
     // Structured workouts
@@ -291,6 +294,7 @@ private:
     bool            mTodayPrompted  = false;
     uint16_t        mChosenWorkout  = 0;
     int16_t         mArmedWorkout   = kNoWorkout;
+    int16_t         mStartedWorkout = kNoWorkout;  ///< What the last start used up
     bool            mStepCard       = false;
     static constexpr uint8_t kPopups = 4;  ///< Popup kinds besides None
     Popup           mWaiting[kPopups] {};

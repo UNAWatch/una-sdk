@@ -27,6 +27,8 @@ public:
 
     virtual ~TrackSavedPresenter() {}
 
+    void onTrackSaveResult(CustomMessage::TrackSaveResult::Result result) override;
+
 private:
     TrackSavedPresenter();
 

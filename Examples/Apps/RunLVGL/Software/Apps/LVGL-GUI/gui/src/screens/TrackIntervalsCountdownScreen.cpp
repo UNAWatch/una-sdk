@@ -154,19 +154,24 @@ void TrackIntervalsCountdownScreen::startTrack()
     }
     mStarted = true;
     lv_anim_delete(this, nullptr);
+    // A start that can't be sent shows the "not started" result, which
+    // leads back to the main screen.
     if (isWorkout()) {
         // The step card for the first step follows from the Track screen.
-        mModel.trackStart(false);
-        ScreenManager::instance().goTo(ScreenId::Track);
+        ScreenManager::instance().goTo(mModel.trackStart(false) ? ScreenId::Track
+                                                                : ScreenId::TrackStartFailed);
         return;
     }
     if (isRunWalk()) {
         // Run/Walk opens with the RUN pop-up (the model pre-filled it).
-        mModel.trackStart(false);
-        ScreenManager::instance().goTo(ScreenId::TrackIntervalsAlert);
+        ScreenManager::instance().goTo(mModel.trackStart(false) ? ScreenId::TrackIntervalsAlert
+                                                                : ScreenId::TrackStartFailed);
         return;
     }
-    mModel.trackStart(true);
+    if (!mModel.trackStart(true)) {
+        ScreenManager::instance().goTo(ScreenId::TrackStartFailed);
+        return;
+    }
     // With a warm-up the track faces come first; otherwise the RUN alert opens
     // the workout (the model pre-filled its snapshot in trackStart()).
     ScreenManager::instance().goTo(mModel.getSettings().intervals.warmUp ? ScreenId::Track

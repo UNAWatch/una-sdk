@@ -38,6 +38,8 @@ namespace CustomMessage {
     // 0x12 is TRACK_CALIBRATE here (Running used 0x12 for ACCESSORY_STATUS); the
     // first free Service-->GUI id past Treadmill's existing 0x12..0x15 is 0x16.
     constexpr SDK::MessageType::Type ACCESSORY_STATUS          = 0x00000016;
+    constexpr SDK::MessageType::Type TRACK_START_FAILED        = 0x00000017;
+    constexpr SDK::MessageType::Type TRACK_SAVE_RESULT         = 0x00000018;
 
     // GUI --> Service
     constexpr SDK::MessageType::Type SETTINGS_SAVE         = 0x0000000A;
@@ -122,6 +124,32 @@ namespace CustomMessage {
             : TrackStateUpd()
         {
             this->state = state;
+        }
+    };
+
+    /// The track did not start: its activity file could not be created. The
+    /// track stays INACTIVE.
+    struct TrackStartFailed : public SDK::MessageBase {
+        TrackStartFailed() : SDK::MessageBase(TRACK_START_FAILED) {}
+    };
+
+    /// What became of a track stopped to be saved.
+    struct TrackSaveResult : public SDK::MessageBase {
+        enum class Result : uint8_t {
+            Saved,    ///< The activity file is finished and saved.
+            Failed,   ///< It could not be finished; recovery finishes it at the next start.
+            Empty,    ///< Nothing was recorded, so there was nothing to save.
+        };
+        Result result;
+        TrackSaveResult()
+            : SDK::MessageBase(TRACK_SAVE_RESULT)
+            , result(Result::Saved)
+        {}
+
+        explicit TrackSaveResult(Result result)
+            : TrackSaveResult()
+        {
+            this->result = result;
         }
     };
 

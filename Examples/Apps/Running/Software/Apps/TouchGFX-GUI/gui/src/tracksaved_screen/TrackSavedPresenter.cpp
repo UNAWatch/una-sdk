@@ -9,10 +9,21 @@ TrackSavedPresenter::TrackSavedPresenter(TrackSavedView& v)
 
 void TrackSavedPresenter::activate()
 {
+    if (model->takeStartFailed()) {
+        model->resetIdleTimer();
+        view.showStartFailed();
+        return;
+    }
     model->saveTrack();
+    view.showSaving();
 }
 
 void TrackSavedPresenter::deactivate()
 {
 
+}
+
+void TrackSavedPresenter::onTrackSaveResult(CustomMessage::TrackSaveResult::Result result)
+{
+    view.showSaveResult(result);
 }

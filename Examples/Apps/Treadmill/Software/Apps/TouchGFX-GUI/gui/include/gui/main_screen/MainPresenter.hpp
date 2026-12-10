@@ -30,7 +30,8 @@ public:
     virtual void onIdleTimeout() override;
     virtual void onAccessoryStatus(uint8_t state, const char* name) override;  // WP-S4
 
-    void startTrack();
+    /// False if the start could not be sent (see Model::trackStart()).
+    bool startTrack();
     void setPendingIntervalsMode(bool mode);
     void exitApp();
 

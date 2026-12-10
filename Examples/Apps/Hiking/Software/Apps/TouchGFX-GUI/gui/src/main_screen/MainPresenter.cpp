@@ -39,9 +39,9 @@ void MainPresenter::onAccessoryStatus(uint8_t state, const char* name)
     view.setAccessoryStatus(state, name);
 }
 
-void MainPresenter::startTrack()
+bool MainPresenter::startTrack()
 {
-    model->trackStart();
+    return model->trackStart();
 }
 
 void MainPresenter::exitApp()

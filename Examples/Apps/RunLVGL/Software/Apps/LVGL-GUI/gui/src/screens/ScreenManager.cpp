@@ -204,6 +204,7 @@ Screen* ScreenManager::create(ScreenId id)
         case ScreenId::TrackRunAlert:             return new TrackRunAlertScreen(m);
         case ScreenId::TrackSaved:                return new TrackResultScreen(m, TrackResultScreen::Result::Saved);
         case ScreenId::TrackDiscarded:            return new TrackResultScreen(m, TrackResultScreen::Result::Discarded);
+        case ScreenId::TrackStartFailed:          return new TrackResultScreen(m, TrackResultScreen::Result::StartFailed);
         case ScreenId::TrackSummary:              return new TrackSummaryScreen(m);
     }
     return nullptr;

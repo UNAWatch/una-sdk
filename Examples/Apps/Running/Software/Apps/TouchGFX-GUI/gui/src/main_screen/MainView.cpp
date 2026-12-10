@@ -194,8 +194,10 @@ void MainView::onConfirm()
             presenter->setPendingIntervalsMode(false);
             application().gotoTrackIntervalsCountdownScreenNoTransition();
         } else if (mGpsFix == true) {
-            presenter->startTrack();
-            application().gotoTrackScreenNoTransition();
+            // If the start can't be sent, stay: Start can be chosen again.
+            if (presenter->startTrack()) {
+                application().gotoTrackScreenNoTransition();
+            }
         } else {
             presenter->setPendingIntervalsMode(false);
             application().gotoTrackStartConfirmationScreenNoTransition();

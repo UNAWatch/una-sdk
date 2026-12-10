@@ -178,7 +178,7 @@ const Track::IntervalsData& Model::getPendingAlertIntervals() const
 // mTrackData.intervals is pre-populated from settings so that the
 // destination screen has valid data before the first TRACK_DATA_UPDATE
 // arrives from the Service (~1 s after start).
-void Model::trackStart(bool intervalsMode)
+bool Model::trackStart(bool intervalsMode)
 {
     mTrackData.intervalsMode = intervalsMode;
 
@@ -219,7 +219,24 @@ void Model::trackStart(bool intervalsMode)
         }
     }
 
-    SDK::send_msg<CustomMessage::TrackStart>(mKernel, intervalsMode);
+    if (!SDK::send_msg<CustomMessage::TrackStart>(mKernel, intervalsMode)) {
+        LOG_ERROR("Can't send TrackStart\n");
+        return false;
+    }
+    return true;
+}
+
+void Model::showStartFailed()
+{
+    mStartFailed = true;
+    application().gotoTrackSavedScreenNoTransition();
+}
+
+bool Model::takeStartFailed()
+{
+    const bool failed = mStartFailed;
+    mStartFailed = false;
+    return failed;
 }
 
 void Model::intervalsNextPhase()
@@ -259,7 +276,11 @@ void Model::saveLap()
 
 void Model::saveTrack()
 {
+    // The stop ends the recording and builds the summary; the distance then
+    // finishes the activity, and the service answers with TRACK_SAVE_RESULT.
     SDK::send_msg<CustomMessage::TrackStop>(mKernel, false);
+    SDK::send_msg<CustomMessage::TrackCalibrate>(mKernel, mCalibrationDistanceM);
+    mCalibrationDistanceM = 0.0f;
 }
 
 void Model::discardTrack()
@@ -292,19 +313,19 @@ bool Model::isPausedLapTaken() const
     return mPausedLapTaken;
 }
 
-void Model::trackCalibrate(float distanceActualM)
+void Model::setCalibrationDistance(float distanceActualM)
 {
-    SDK::send_msg<CustomMessage::TrackCalibrate>(mKernel, distanceActualM);
+    mCalibrationDistanceM = distanceActualM;
 }
 
 bool Model::isTrackSummaryAvailable() const
 {
-    return mActivitySummary != nullptr && mActivitySummary->time != 0;
+    return mActivitySummary.time != 0;
 }
 
 const ActivitySummary& Model::getTrackSummary() const
 {
-    return *mActivitySummary;
+    return mActivitySummary;
 }
 
 
@@ -459,9 +480,20 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             LOG_DEBUG("SUMMARY\n");
             auto* msg = static_cast<CustomMessage::Summary*>(message);
             if (msg->summary) {
-                mActivitySummary = msg->summary;
-                modelListener->onActivitySummary(*mActivitySummary);
+                // A copy: the message only lends the service's summary.
+                mActivitySummary = *msg->summary;
+                modelListener->onActivitySummary(mActivitySummary);
             }
+        } break;
+
+        case CustomMessage::TRACK_START_FAILED: {
+            LOG_ERROR("Track not started\n");
+            showStartFailed();
+        } break;
+
+        case CustomMessage::TRACK_SAVE_RESULT: {
+            auto* msg = static_cast<CustomMessage::TrackSaveResult*>(message);
+            modelListener->onTrackSaveResult(msg->result);
         } break;
 
         case CustomMessage::CALIB_DATA: {
