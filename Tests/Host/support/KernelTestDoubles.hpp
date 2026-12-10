@@ -184,6 +184,10 @@ public:
     /// Once bytesWritten reaches this threshold, subsequent write() calls fail
     /// (simulates a storage write error). Defaults to "never fail".
     size_t failWritesAfterBytes = static_cast<size_t>(-1);
+    /// When set, the write() that crosses failWritesAfterBytes stores the bytes
+    /// up to the threshold before failing (a short write that leaves a torn
+    /// record), instead of storing nothing.
+    bool tornWriteAtFailure = false;
     /// A write-mode open() targeting a path ending with this suffix fails without
     /// creating/touching the entry (simulates a storage error scoped to one file
     /// kind, e.g. the auxiliary ".json" summary). Empty = never fail.
@@ -195,6 +199,14 @@ public:
     /// OPEN (FatFs f_close semantics: a sync failure keeps the FIL valid and
     /// its lock-table entry held). Unset = closes never fail.
     std::function<bool(const std::string& path)> closeGate;
+    /// Fault hook: when set, consulted before an open handle's flush() with the
+    /// file path; returning false makes that flush() fail. Unset = flushes
+    /// never fail.
+    std::function<bool(const std::string& path)> flushGate;
+    /// Fault hook: when set, consulted before a file is removed, with its path;
+    /// returning false makes the remove fail and changes nothing. Unset =
+    /// removes never fail.
+    std::function<bool(const std::string& path)> removeGate;
 
 private:
     uint64_t mNextCreated = 1;

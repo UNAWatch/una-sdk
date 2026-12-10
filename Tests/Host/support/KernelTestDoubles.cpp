@@ -267,6 +267,14 @@ bool InMemoryFileSystem::InMemoryFile::write(const char* buff, size_t btw, size_
     if (mFs.bytesWritten >= mFs.failWritesAfterBytes) {
         return false;
     }
+    // A write that crosses the budget: optionally store what fits, then fail.
+    if (mFs.bytesWritten + btw > mFs.failWritesAfterBytes && mFs.tornWriteAtFailure) {
+        const size_t part = mFs.failWritesAfterBytes - mFs.bytesWritten;
+        size_t       partWritten = 0;
+        write(buff, part, partWritten);
+        bw = partWritten;
+        return false;
+    }
 
     if (!mFs.fileExistsAt(mCanonicalPath) && !mFs.canHoldFileAt(mCanonicalPath)) {
         return false;
@@ -316,6 +324,9 @@ bool InMemoryFileSystem::InMemoryFile::truncate(size_t offset)
 
 bool InMemoryFileSystem::InMemoryFile::flush()
 {
+    if (mOpen && mFs.flushGate && !mFs.flushGate(mCanonicalPath)) {
+        return false;
+    }
     if (mOpen) {
         ++mFs.flushCounts[mCanonicalPath];
     }
@@ -629,6 +640,9 @@ bool InMemoryFileSystem::remove(const char* path)
     const std::string target = canonicalPath(path);
     auto it = files.find(target);
     if (it != files.end() && it->second.exists) {
+        if (removeGate && !removeGate(target)) {
+            return false;
+        }
         it->second.exists = false;
         it->second.content.clear();
         return true;
