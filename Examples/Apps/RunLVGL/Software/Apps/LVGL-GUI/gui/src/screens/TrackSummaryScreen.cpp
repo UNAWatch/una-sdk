@@ -144,6 +144,14 @@ void TrackSummaryScreen::onShow()
     showFace(FACE_MAP);
 }
 
+void TrackSummaryScreen::onActivitySummary(const ActivitySummary& summary)
+{
+    // A summary that came after onShow(). The lap pages may have changed,
+    // so start again from the map.
+    setSummary(summary);
+    showFace(FACE_MAP);
+}
+
 void TrackSummaryScreen::setSummary(const ActivitySummary& s)
 {
     char buf[24];

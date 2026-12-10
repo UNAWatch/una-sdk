@@ -129,10 +129,22 @@ void TrackIntervalsCountdownScreen::onKey(uint8_t code)
     if (code == Btn::R1) {
         startTrack();
     } else if (code == Btn::R2) {
-        lv_anim_delete(this, nullptr);
-        // A workout or Run/Walk came from Start on the main menu.
-        ScreenManager::instance().goTo(isWorkout() || isRunWalk() ? ScreenId::Main : ScreenId::MenuIntervals);
+        cancel();
     }
+}
+
+void TrackIntervalsCountdownScreen::onSuspend()
+{
+    // The countdown runs on the wall clock, so left alone it would start
+    // the run on resume, unseen. A suspend cancels it, as R2 does.
+    cancel();
+}
+
+void TrackIntervalsCountdownScreen::cancel()
+{
+    lv_anim_delete(this, nullptr);
+    // A workout or Run/Walk came from Start on the main menu.
+    ScreenManager::instance().goTo(isWorkout() || isRunWalk() ? ScreenId::Main : ScreenId::MenuIntervals);
 }
 
 void TrackIntervalsCountdownScreen::animExecCb(void* var, int32_t value)

@@ -26,6 +26,7 @@ public:
     explicit TrackSummaryScreen(Model& model);
 
     void onShow() override;
+    void onActivitySummary(const ActivitySummary& summary) override;
     void onKey(uint8_t code) override;
 
 protected:
