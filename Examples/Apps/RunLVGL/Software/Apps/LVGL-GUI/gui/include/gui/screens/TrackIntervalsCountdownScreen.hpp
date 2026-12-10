@@ -26,6 +26,7 @@ public:
     void onShow() override;
     void onHide() override;
     void onKey(uint8_t code) override;
+    void onSuspend() override;
 
 protected:
     void build() override;
@@ -37,6 +38,7 @@ private:
     static void animExecCb(void* var, int32_t value);
     static void animReadyCb(lv_anim_t* a);
     void startTrack();
+    void cancel();
     /// The countdown is for an armed workout: one is armed and Intervals
     /// were not chosen from their menu.
     bool isWorkout() const;

@@ -520,6 +520,14 @@ void Service::onStopGUI()
 
 void Service::handleEvent(const CustomMessage::TrackStart& event)
 {
+    // A second start would open a new activity over the running one. The
+    // state goes back so the GUI stops waiting for the start.
+    if (mTrackState != Track::State::INACTIVE) {
+        LOG_WARNING("Start ignored: a track is already on\n");
+        SDK::send_msg<CustomMessage::TrackStateUpd>(mKernel, mTrackState);
+        return;
+    }
+
     // We can synchronize the time because we haven't started the track yet,
     // and the GPS could have already updated the current time.
     mTimeTracker.init();
