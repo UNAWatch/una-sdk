@@ -635,10 +635,15 @@ void Service::handleEvent(const CustomMessage::ManualLap& /*event*/)
             return;
         }
         mPausedLapUtc = mTimeCounter.getCurrent();
-        // Not saved until the run resumes: the lap so far.
+        // Not saved until the run resumes: the lap so far, from the counters
+        // as saveLap() reads them -- the track data is the last tick's.
+        const uint32_t lapMs   = static_cast<uint32_t>(mTimeCounter.getLapValueActive()) * 1000u + mLapCarryMs;
+        const float    lapM    = mDistanceCounter.getLapValueActive();
+        const float    lapPace = getPace(speedFromTotals(lapM, static_cast<float>(lapMs) / 1000.0f),
+                                         mSpeedCounter.getMinValid());
         SDK::send_msg<CustomMessage::LapEnded>(
             mKernel, mTrackData.lapNum + 1, mTrackData.lapNum,
-            LapSummary{mTrackData.lapTime, mTrackData.lapDistance, mTrackData.lapPace});
+            LapSummary{static_cast<std::time_t>((lapMs + 500u) / 1000u), lapM, lapPace});
         notifyLapEnd();
         return;
     }
