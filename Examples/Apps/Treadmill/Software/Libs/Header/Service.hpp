@@ -38,6 +38,8 @@ private:
     static constexpr uint32_t skBacklightTimeout     = 5000;
     static constexpr uint32_t skSamplePeriod         = 1000;
     static constexpr uint32_t skSampleLatency        = 1000;
+    /// A heart rate older than this is left out of the FIT records.
+    static constexpr uint32_t skHrFreshMs            = 10000;
 
     static constexpr float    skMapDistanceThreshold = 10.0f; // meters
     static constexpr uint32_t skMapMaxPoints         = 70;
@@ -100,6 +102,8 @@ private:
     uint8_t                                             mHrSource = 0;      ///< Latest HR source (HeartRateEx::Source) for the icon + FIT hr_source.
     uint8_t                                             mHrOpticalBpm = 0;  ///< Latest raw optical (PPG) bpm, for the FIT hr_optical series.
     uint8_t                                             mHrExternalBpm = 0; ///< Latest raw external (strap) bpm, for the FIT hr_external series.
+    bool                                                mHrSampled = false; ///< A heart-rate sample has arrived
+    uint32_t                                            mHrSampleMs = 0;    ///< When the latest one arrived (getTimeMs())
     SDK::Filter::SimpleLPF                              mAltitudeFilter;
     SDK::Metric::DeltaCounter                           mAltitudeCounter;
 
@@ -224,6 +228,8 @@ private:
     void pauseTrack(bool pause);
     void buildPartialSummary();
     ActivityWriter::RecordData prepareRecordData();
+    /// A heart-rate sample arrived under skHrFreshMs ago.
+    bool hasFreshHrSample() const;
     LapDivSource getLapDivSource();
 
     // -- Interval training ----------------------------------------------------

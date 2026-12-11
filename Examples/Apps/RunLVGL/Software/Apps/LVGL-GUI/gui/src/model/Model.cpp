@@ -424,10 +424,16 @@ void Model::waitPopup(Popup popup)
 
 void Model::keepLap()
 {
-    mLap.num      = mTrackData.lapNum;
-    mLap.distance = mTrackData.lapDistance;
-    mLap.time     = mTrackData.lapTime;
-    mLap.pace     = mTrackData.lapPace;
+    // The track data still holds the lap that is ending.
+    keepLap(mTrackData.lapNum, mTrackData.lapDistance, mTrackData.lapTime, mTrackData.lapPace);
+}
+
+void Model::keepLap(uint32_t num, float distance, std::time_t time, float pace)
+{
+    mLap.num      = num;
+    mLap.distance = distance;
+    mLap.time     = time;
+    mLap.pace     = pace;
     mLap.delta    = mLapCompare.add(mLap.num, static_cast<uint32_t>(mLap.time), mLap.distance);
 }
 
@@ -565,8 +571,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             if (mTrackState == Track::State::PAUSED) {
                 mPausedLapTaken = true;
             }
-            // The track data still holds the lap just ended.
-            keepLap();
+            keepLap(msg->endedNum, msg->distance, msg->time, msg->pace);
             waitPopup(Popup::Lap);
             modelListener->onLapChanged(static_cast<uint8_t>(msg->lapNum));
         } break;

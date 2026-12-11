@@ -99,8 +99,11 @@ void TrackSavedView::onReplyTimeout()
 
 void TrackSavedView::onDismiss()
 {
-    // Nothing recorded: the summary would be the previous activity's.
-    if (mBackToMain || mNothingSaved) {
+    if (mNothingSaved) {
+        // Nothing recorded: the summary would be the previous activity's.
+        // The run's end turned GPS off, so close as a discard does.
+        presenter->exitApp();
+    } else if (mBackToMain) {
         application().gotoMainScreenNoTransition();
     } else {
         application().gotoTrackSummaryScreenNoTransition();

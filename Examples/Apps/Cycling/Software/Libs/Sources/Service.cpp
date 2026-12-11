@@ -357,6 +357,8 @@ void Service::handleSensorsData(uint16_t handle, SDK::Sensor::DataBatch& data)
         if (parser.isDataValid()) {
             mHrCounter.add(parser.getBpm());           // arbitrated (kernel's choice)
             mTrackData.hrTrustLevel = parser.getTrustLevel();
+            mHrSampled   = true;
+            mHrSampleMs  = mKernel.sys.getTimeMs();
             mHrSource     = static_cast<uint8_t>(parser.getSource());
             mHrOpticalBpm = static_cast<uint8_t>(parser.getOpticalBpm());
             mHrExternalBpm= static_cast<uint8_t>(parser.getExternalBpm());
@@ -634,13 +636,16 @@ ActivityWriter::RecordData Service::prepareRecordData()
     fitRecord.set(ActivityWriter::RecordData::Field::ALTITUDE, mAltitudeCounter.isValid());
     fitRecord.altitude = mAltitudeCounter.getCurrent();
 
-    bool hasHeartRate = (mHrCounter.getCurrent() > 20 && mTrackData.hrTrustLevel >= 1 && mTrackData.hrTrustLevel <= 3);
+    // A sensor that has gone quiet leaves its last readings behind: leave
+    // them out.
+    const bool hrFresh      = hasFreshHrSample();
+    const bool hasHeartRate = hrFresh && (mHrCounter.getCurrent() > 20 && mTrackData.hrTrustLevel >= 1 && mTrackData.hrTrustLevel <= 3);
     fitRecord.set(ActivityWriter::RecordData::Field::HEART_RATE, hasHeartRate);
     fitRecord.heartRate = mHrCounter.getCurrent();
     // Tag each record with where the HR came from (none when no valid HR).
     fitRecord.hrSource     = hasHeartRate ? mHrSource : 0;
-    fitRecord.hrOpticalBpm = mHrOpticalBpm;
-    fitRecord.hrExternalBpm= mHrExternalBpm;
+    fitRecord.hrOpticalBpm = hrFresh ? mHrOpticalBpm : 0;
+    fitRecord.hrExternalBpm= hrFresh ? mHrExternalBpm : 0;
 
     // Both samples must be checked every call; evaluate separately to avoid short-circuit.
     const bool socReady     = mBatterySoc.isDue();
@@ -655,6 +660,13 @@ ActivityWriter::RecordData Service::prepareRecordData()
     fitRecord.batteryVoltage = static_cast<uint16_t>(mBatteryVoltage.get() * 1000);
 
     return fitRecord;
+}
+
+bool Service::hasFreshHrSample() const
+{
+    // Samples come every second; the last one's values stay behind when the
+    // sensor goes quiet.
+    return mHrSampled && SDK::Timer::elapsed(mKernel.sys.getTimeMs(), mHrSampleMs) < skHrFreshMs;
 }
 
 void Service::sendInitialInfoToGui()

@@ -64,7 +64,7 @@ private:
     static constexpr uint32_t skSamplePeriod         = 1000;
     static constexpr uint32_t skSampleLatency        = 1000;
     /// A heart rate older than this no longer counts for the workout's
-    /// heart-rate gauge or the range alerts.
+    /// heart-rate gauge, the range alerts or the FIT records.
     static constexpr uint32_t skHrFreshMs            = 10000;
 
     static constexpr float    skMapDistanceThreshold = 10.0f; // meters
@@ -428,6 +428,8 @@ private:
     /// A heart-rate target as a bpm band, from the watch's HR thresholds.
     bool hrBand(const SDK::Workout::Step& step, float& low, float& high) const;
     bool hasTrustedHr() const;
+    /// A heart-rate sample arrived under skHrFreshMs ago.
+    bool hasFreshHrSample() const;
     /// hasTrustedHr(), and the reading is under skHrFreshMs old: a sensor that
     /// has gone quiet leaves its last value behind, which no alert may act on.
     bool hasFreshTrustedHr() const;
@@ -474,6 +476,8 @@ private:
     void requestAccessoryRelease();
     void notifyFirstFix();
     void notifyLapEnd();
+    /// Tells the GUI about the lap saveLap() has just saved.
+    void sendLapEnded();
     void notifyNewActivity();
     void backlightOn(uint32_t timeoutMs = skBacklightTimeout);
     void playBuzzerPattern(uint16_t beepMs, uint8_t count = 1, uint16_t silenceMs = 100, uint8_t volume = 100);

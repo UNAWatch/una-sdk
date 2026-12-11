@@ -635,7 +635,10 @@ void Service::handleEvent(const CustomMessage::ManualLap& /*event*/)
             return;
         }
         mPausedLapUtc = mTimeCounter.getCurrent();
-        SDK::send_msg<CustomMessage::LapEnded>(mKernel, mTrackData.lapNum + 1);
+        // Not saved until the run resumes: the lap so far.
+        SDK::send_msg<CustomMessage::LapEnded>(
+            mKernel, mTrackData.lapNum + 1, mTrackData.lapNum,
+            LapSummary{mTrackData.lapTime, mTrackData.lapDistance, mTrackData.lapPace});
         notifyLapEnd();
         return;
     }
@@ -645,7 +648,7 @@ void Service::handleEvent(const CustomMessage::ManualLap& /*event*/)
         return;
     }
     saveLap(LapEnd{});
-    SDK::send_msg<CustomMessage::LapEnded>(mKernel, mTrackData.lapNum);
+    sendLapEnded();
     notifyLapEnd();
 }
 
@@ -689,6 +692,17 @@ void Service::notifyFirstFix()
     backlightOn();
     playBuzzerPattern(150, 3);
     playVibroPattern(SDK::Message::RequestVibroPlay::Effect::STRONG_CLICK_100);
+}
+
+void Service::sendLapEnded()
+{
+    // The lap as saved, so the lap pop-up agrees with the summary: the track
+    // data the GUI last had holds the figures of the tick before.
+    if (mSummary.laps.empty()) {
+        return;
+    }
+    SDK::send_msg<CustomMessage::LapEnded>(mKernel, mTrackData.lapNum, mTrackData.lapNum - 1,
+                                           mSummary.laps.back());
 }
 
 void Service::notifyLapEnd()
@@ -829,13 +843,16 @@ ActivityWriter::RecordData Service::prepareRecordData()
     fitRecord.set(ActivityWriter::RecordData::Field::ALTITUDE, mTrackSrc.altitude(altM));
     fitRecord.altitude     = altM;
 
-    const bool hasHeartRate = hasTrustedHr();
+    // A sensor that has gone quiet leaves its last readings behind: leave
+    // them out.
+    const bool hrFresh      = hasFreshHrSample();
+    const bool hasHeartRate = hasFreshTrustedHr();
     fitRecord.set(ActivityWriter::RecordData::Field::HEART_RATE, hasHeartRate);
     fitRecord.heartRate    = mHrCounter.getCurrent();
     // Tag each record with where the HR came from (none when no valid HR).
     fitRecord.hrSource     = hasHeartRate ? mHrSource : 0;
-    fitRecord.hrOpticalBpm = mHrOpticalBpm;
-    fitRecord.hrExternalBpm= mHrExternalBpm;
+    fitRecord.hrOpticalBpm = hrFresh ? mHrOpticalBpm : 0;
+    fitRecord.hrExternalBpm= hrFresh ? mHrExternalBpm : 0;
 
     // Both samples must be checked every call; evaluate separately to avoid short-circuit.
     const bool socReady     = mBatterySoc.isDue();
@@ -1209,27 +1226,15 @@ void Service::processTrack()
         }
 
         if (switchLap) {
-            // A distance auto-lap is recorded at exactly the target distance,
-            // with the overshoot carried into the next lap. Before saveLap()
-            // (which increments lapNum and resets the lap counters), refresh the
-            // lap fields the lap-alert popup reads so its pace is computed over
-            // that same grid distance -- the live snapshot pushed earlier this
-            // tick holds the small overshoot, whose pace would disagree with the
-            // lap's whole-second duration. lapTime is still the completed lap's.
-            if (autoLapDistanceM > 0.0f) {
-                mTrackData.lapDistance = autoLapDistanceM;
-                mTrackData.avgLapSpeed = speedFromTotals(autoLapDistanceM,
-                                                         static_cast<float>(mTrackData.lapTime));
-                mTrackData.lapPace     = getPace(mTrackData.avgLapSpeed, mSpeedCounter.getMinValid());
-                SDK::send_msg<CustomMessage::TrackDataUpd>(mKernel, mTrackData);
-            }
-
             LapEnd end;
             end.trigger = mLapDivSource == LapDivSource::DISTANCE
                               ? SDK::Fit::LapTrigger::Distance
                               : SDK::Fit::LapTrigger::Time;
+            // A distance auto-lap is saved at exactly the target distance,
+            // with the overshoot carried into the next lap; LapEnded carries
+            // the lap as saved, so the lap pop-up shows the same.
             saveLap(end, autoLapDistanceM);
-            SDK::send_msg<CustomMessage::LapEnded>(mKernel, mTrackData.lapNum);
+            sendLapEnded();
             notifyLapEnd();
         }
 
@@ -1949,12 +1954,17 @@ bool Service::hasTrustedHr() const
     return mHrCounter.getCurrent() > 20 && mTrackData.hrTrustLevel >= 1 && mTrackData.hrTrustLevel <= 3;
 }
 
+bool Service::hasFreshHrSample() const
+{
+    // Samples come every second; the last one's values stay behind when the
+    // sensor goes quiet.
+    return mHrSampled && SDK::Timer::elapsed(mKernel.sys.getTimeMs(), mHrSampleMs) < skHrFreshMs;
+}
+
 bool Service::hasFreshTrustedHr() const
 {
-    // Samples come every second; the counter and trust level keep the
-    // last one's values when the sensor goes quiet.
-    return hasTrustedHr() && mHrSampled
-        && SDK::Timer::elapsed(mKernel.sys.getTimeMs(), mHrSampleMs) < skHrFreshMs;
+    // The counter and trust level keep the last sample's values too.
+    return hasTrustedHr() && hasFreshHrSample();
 }
 
 bool Service::hrBand(const SDK::Workout::Step& step, float& low, float& high) const

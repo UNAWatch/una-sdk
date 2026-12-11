@@ -256,6 +256,7 @@ private:
     void decIdleTimer();
     void waitPopup(Popup popup);
     void keepLap();
+    void keepLap(uint32_t num, float distance, std::time_t time, float pace);
     static bool isClick(uint8_t key);
 
     // State
