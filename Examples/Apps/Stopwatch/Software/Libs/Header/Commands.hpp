@@ -82,6 +82,12 @@ struct StopwatchRequest : public SDK::MessageBase {
     StopwatchRequest() : SDK::MessageBase(STOPWATCH_REQUEST) {}
 };
 
+static_assert(sizeof(StopwatchStart) <= 256, "StopwatchStart must fit a message block");
+static_assert(sizeof(StopwatchPause) <= 256, "StopwatchPause must fit a message block");
+static_assert(sizeof(StopwatchLap) <= 256, "StopwatchLap must fit a message block");
+static_assert(sizeof(StopwatchReset) <= 256, "StopwatchReset must fit a message block");
+static_assert(sizeof(StopwatchRequest) <= 256, "StopwatchRequest must fit a message block");
+
 } // namespace CustomMessage
 
 #pragma pack(pop)

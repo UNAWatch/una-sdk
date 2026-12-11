@@ -184,6 +184,14 @@ namespace CustomMessage {
         }
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(TimerStart) <= 256, "TimerStart must fit a message block");
+    static_assert(sizeof(TimerControl) <= 256, "TimerControl must fit a message block");
+    static_assert(sizeof(TimerRecentsSave) <= 256, "TimerRecentsSave must fit a message block");
+    static_assert(sizeof(TimerStateMsg) <= 256, "TimerStateMsg must fit a message block");
+    static_assert(sizeof(TimerFired) <= 256, "TimerFired must fit a message block");
+    static_assert(sizeof(TimerRecents) <= 256, "TimerRecents must fit a message block");
 
 } // namespace CustomMessage
 

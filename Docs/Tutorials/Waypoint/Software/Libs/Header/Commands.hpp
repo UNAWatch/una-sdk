@@ -101,6 +101,12 @@ struct SaveTargetHere : public SDK::MessageBase {
     {}
 };
 
+// The kernel's largest message pool block is 256 bytes: a larger
+// message can't be allocated, so send_msg() would fail.
+static_assert(sizeof(NavUpdate) <= 256, "NavUpdate must fit a message block");
+static_assert(sizeof(TargetSaved) <= 256, "TargetSaved must fit a message block");
+static_assert(sizeof(SaveTargetHere) <= 256, "SaveTargetHere must fit a message block");
+
 } // namespace CustomMessage
 
 #pragma pack(pop)

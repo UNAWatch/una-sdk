@@ -35,6 +35,9 @@ namespace CustomMessage {
         }
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(HRValues) <= 256, "HRValues must fit a message block");
 
 } // namespace CustomMessage
 

@@ -98,6 +98,12 @@ struct AlertsMuted : public SDK::MessageBase {
     }
 };
 
+// The kernel's largest message pool block is 256 bytes: a larger
+// message can't be allocated, so send_msg() would fail.
+static_assert(sizeof(Time) <= 256, "Time must fit a message block");
+static_assert(sizeof(Battery) <= 256, "Battery must fit a message block");
+static_assert(sizeof(AlertsMuted) <= 256, "AlertsMuted must fit a message block");
+
 } // namespace CustomMessage
 
 #pragma pack(pop)

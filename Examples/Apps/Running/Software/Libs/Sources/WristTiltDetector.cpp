@@ -15,26 +15,10 @@
   ******************************************************************************/
 
 WristTiltDetector::WristTiltDetector(const Config& cfg) noexcept
-    : mCfg(cfg)
 {
-    const float sr = cfg.sampleRateHz;
-
-    mMotionCapacity = static_cast<uint16_t>(cfg.motionWindowS * sr + 0.5f);
-    if (mMotionCapacity > MAX_MOTION_WIN) {
-        mMotionCapacity = MAX_MOTION_WIN;
-    }
-    if (mMotionCapacity == 0u) {
-        mMotionCapacity = 1u;
-    }
-
-    mHoldSamples = static_cast<uint32_t>(cfg.holdDurationS * sr + 0.5f);
-    mCooldownSamples = static_cast<uint32_t>(cfg.cooldownDurationS * sr + 0.5f);
-
-    /* Precompute tan(|pitchThresholdDeg|) for the trig-free pitch test. */
-    constexpr float kDegToRad = 0.0174532925199433f;
-    mNegPitchTan = std::tan(-cfg.pitchThresholdDeg * kDegToRad);
-
-    reset();
+    // setConfig() works out the values that follow from the config,
+    // and starts the detector from rest.
+    setConfig(cfg);
 }
 
 void WristTiltDetector::setListener(IListener* listener) noexcept
