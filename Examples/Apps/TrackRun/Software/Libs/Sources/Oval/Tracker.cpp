@@ -136,6 +136,10 @@ void Tracker::clearRun() noexcept
     mGapHadFix  = false;
     mGapNoFix   = false;
     mGapSilent  = false;
+    mGapUnread  = false;
+    mGapReported = false;
+    mHaveReadT  = false;
+    mReadT      = 0;
     mGapOff     = false;
     mHaveGoodT  = false;
     mGoodT      = 0;
@@ -295,6 +299,14 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
     }
     mHaveT = true;
     mLastT = s.tMs;
+    // No reading at all for over maxCrossGapMs, and none reported left out
+    // (gapReadings()): the gap rule takes it as a dropout.
+    if (mHaveReadT && !mGapReported && msDiff(s.tMs, mReadT) > static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+        mGapUnread = true;
+    }
+    mGapReported = false;
+    mHaveReadT   = true;
+    mReadT       = s.tMs;
 
     // The odometer's step since it last moved: GPS distance, with paused
     // time already left out. Through a dropout it can stay put while the
@@ -580,6 +592,7 @@ void Tracker::setPrev(Vec2 p, uint32_t tMs) noexcept
     mGapHadFix = false;
     mGapNoFix  = false;
     mGapSilent = false;
+    mGapUnread = false;
     mGapOff    = false;
     mHaveSkip  = false;
 }
@@ -633,7 +646,7 @@ float Tracker::stepAlong(float pos, uint32_t tMs) const noexcept
     // line is no more than it, so a long rest in poor GPS is not placed a
     // lap on. Across a dropout, or no readings, it adds the chord, which
     // reads under: such a gap is not capped.
-    if (mGapHadFix && !mGapNoFix && d > odo) {
+    if (mGapHadFix && !mGapNoFix && !mGapUnread && d > odo) {
         d = odo > 0.0f ? odo : 0.0f;
     }
     return sign * d;

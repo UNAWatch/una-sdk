@@ -738,12 +738,21 @@ TEST(Tracker, AGapWithNoReadingsAtAllIsADropout)
     // the odometer. The reading after it is placed by the odometer the way
     // the runner was going, not the nearer way round (160 m back). Over
     // the gap and 10 readings on: -4.8 to +8.1 m on the four seed sets,
-    // Run -159 to -142 m (the chord).
+    // Run -159 to -142 m (the chord). The same with one poor reading
+    // delivered at the start of the gap: not a poor spell held to the
+    // odometer (the chord, 80 m or more short).
     TraceGen::Track track;
     const Oval::TrackModel model = Replay::truthModel(track);
     const Oval::Config cfg = defaultCfg();
     std::vector<double> trackErr;
+    std::vector<std::pair<uint32_t, bool>> cases; // seed, a poor reading first
     for (uint32_t seed : kSeeds) {
+        cases.push_back({seed, false});
+        cases.push_back({seed, true});
+    }
+    for (const auto& c : cases) {
+        const uint32_t seed      = c.first;
+        const bool     poorFirst = c.second;
         Generator g(track, noisy(3.0f), seed);
         g.begin(0.1f, 1);
         g.runLaps(2.0, steady(4.5f));
@@ -753,7 +762,17 @@ TEST(Tracker, AGapWithNoReadingsAtAllIsADropout)
         g.dropout(false);
         const double s1 = g.secondsSinceStart();
         g.run(400.0, steady(4.5f));
-        const Trace tr = g.finish();
+        Trace tr = g.finish();
+        if (poorFirst) {
+            size_t k = sampleAtS(tr, s0);
+            while (k < tr.samples.size() && tr.samples[k].fix) {
+                ++k;
+            }
+            ASSERT_LT(k, tr.samples.size());
+            tr.samples[k]      = tr.samples[k - 1];
+            tr.samples[k].tMs  = tr.samples[k - 1].tMs + 1000u;
+            tr.samples[k].hdop = 6.0f;
+        }
         Oval::Tracker    t(cfg);
         Oval::Odometer   odo;
         Oval::PauseLog   pauses;
@@ -782,8 +801,9 @@ TEST(Tracker, AGapWithNoReadingsAtAllIsADropout)
         const double eTrack = total[iEnd] - total[i0] - trueM;
         const double eRun   = odoAt[iEnd] - odoAt[i0] - trueM;
         trackErr.push_back(eTrack);
-        std::printf("[ no reads ] seed %u: Track Run %+.2f m, Run %+.2f m\n", seed, eTrack, eRun);
-        EXPECT_NEAR(eTrack, 0.0, kGapTolM) << "seed " << seed;
+        std::printf("[ no reads ] seed %u%s: Track Run %+.2f m, Run %+.2f m\n", seed, poorFirst ? ", poor first" : "",
+                    eTrack, eRun);
+        EXPECT_NEAR(eTrack, 0.0, kGapTolM) << "seed " << seed << (poorFirst ? ", poor first" : "");
     }
     printStats("a gap with no readings, Track Run error (m)", trackErr);
 }

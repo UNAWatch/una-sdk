@@ -179,8 +179,9 @@ public:
      *  them. */
     void gapReadings(bool poor, bool noFix) noexcept
     {
-        mGapHadFix = mGapHadFix || poor;
-        mGapNoFix  = mGapNoFix || noFix;
+        mGapHadFix   = mGapHadFix || poor;
+        mGapNoFix    = mGapNoFix || noFix;
+        mGapReported = mGapReported || poor || noFix;
     }
 
     /** The runner's lane change, from this point. */
@@ -365,6 +366,10 @@ private:
     bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the last counted
     bool     mGapNoFix   = false; ///< A reading with no fix since the last counted
     bool     mGapSilent  = false; ///< Over maxCrossGapMs between good readings since the last counted
+    bool     mGapUnread  = false; ///< Over maxCrossGapMs with no reading at all, none reported left out
+    bool     mGapReported = false; ///< gapReadings() reported readings left out before the next
+    bool     mHaveReadT  = false; ///< The latest reading of any kind:
+    uint32_t mReadT      = 0;     ///< when
     bool     mGapOff     = false; ///< A reading beyond the lanes since the last counted
     bool     mHaveGoodT  = false; ///< The latest good reading, counted or not:
     uint32_t mGoodT      = 0;     ///< when
