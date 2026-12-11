@@ -7,7 +7,7 @@
  *         The distance is GPS distance (the Session's odometer, as on the
  *         road) until a model of the track is in use, and from then on the
  *         way along the runner's lane line, reading by reading. What was
- *         measured before is kept as it was. It never decreases.
+ *         measured before is kept as it was.
  *
  *         Modes:
  *           Calibrating  no model yet: GPS distance, while calibration
@@ -19,16 +19,19 @@
  *           NotStandard  calibration found the track is not a standard 400 m
  *                        track: GPS distance from then on.
  *
- *         On the line, the position along it is smoothed by an alpha-beta
- *         filter; distance is a high-water mark on it, so it never goes
- *         back. Off the track (beyond the lanes by offLanesM) nothing is
- *         credited, and after offTrackMs hasLeft() says so (the Session
- *         ends the visit). A slowly varying offset between GPS and the model
- *         is tracked.
+ *         On the line, each reading is snapped to the lane line, and the way
+ *         along the line from the last reading counted is added, whichever
+ *         way the runner went: running the track either way round, turning
+ *         and going back all count as run. A gap in the readings is bridged
+ *         with the odometer's distance over it. Off the track (beyond the
+ *         lanes by offLanesM) nothing is credited, and after offTrackMs
+ *         hasLeft() says so (the Session ends the visit); back on, the GPS
+ *         distance meanwhile is credited, as after a pause. A slowly varying
+ *         offset between GPS and the model is tracked.
  *
  *         Stored tracks: a supplied model is first lined up with the day's
  *         GPS (a free 2D offset over roughly the first bend), which also
- *         checks the running direction and whether it is the right track.
+ *         checks whether it is the right track.
  *         Calibration runs in the background, and storeOutcome() says at
  *         the end what the visit means for the store. The lane is the
  *         runner's: setLane().
@@ -89,7 +92,6 @@ public:
         bool     aligning   = false; ///< Still lining up
         bool     done       = false; ///< Lined up; drift tracking has taken over
         bool     abandoned  = false; ///< Not this track (a wrong pick): calibrating from scratch
-        uint8_t  flips      = 0;     ///< Times the running direction was reversed
         float    endM       = 0.0f;  ///< Distance when it ended
         uint32_t endTMs     = 0;     ///< and when
         float    scaleM     = 0.0f;  ///< Robust residual scale of the points against the aligned model
@@ -155,13 +157,12 @@ public:
      *  far (it leaves paused time out and covers readings with no fix). */
     Events update(const Sample& s, float odometerM) noexcept;
 
-    /** The odometer at tMs, before the first reading: that reading's step is
+    /** The odometer now, before the first reading: that reading's step is
      *  then the visit's (a visit begun between readings). */
-    void seedOdometer(float odometerM, uint32_t tMs) noexcept
+    void seedOdometer(float odometerM) noexcept
     {
         mHaveOdo  = true;
         mLastOdo  = odometerM;
-        mLastOdoT = tMs;
     }
 
     /** The stored track supplied is a wrong pick, as the caller judged from
@@ -235,32 +236,27 @@ public:
 
     /** Off the track (for Session): offTrackReadings readings in a
      *  row beyond the lanes by offLanesM, nothing credited. offTrackFromTMs()
-     *  is when the runner was last on the track (the last reading within a
-     *  third of offTrackM of their line that still moved along it, if it came
-     *  within kSafeMaxAgeMs of going off; else the first reading off), and
+     *  is when the runner was last on the track (the last reading counted on
+     *  the line, or a resume since it; else the first reading off), and
      *  offTrackFromM() the distance then. hasLeft(): off for offTrackMs. */
     bool     isOffTrack() const noexcept { return mOff; }
-    uint32_t offTrackFromTMs() const noexcept { return mHaveSafe ? mSafeT : mOffFirstT; }
-    float    offTrackFromM() const noexcept { return mHaveSafe ? static_cast<float>(mSafeDistM) : mOffFirstDistM; }
+    uint32_t offTrackFromTMs() const noexcept { return mHavePrev ? mPrevT : mOffFirstT; }
+    float    offTrackFromM() const noexcept { return mHavePrev ? static_cast<float>(mPrevDistM) : mOffFirstDistM; }
     bool     hasLeft() const noexcept { return mLeft; }
 
     /** Lining up a stored track, and the visit check. */
     const Alignment&  alignment() const noexcept { return mAlign; }
     const VisitCheck& visitCheck() const noexcept { return mVisit; }
 
-    /** The distance run on the track. Never decreases. */
-    float distanceM() const noexcept { return mShownM; }
-    /** The distance measured, without that hold: it steps back by a few
-     *  metres where the runner turned off the track (offTrackFromM()). */
-    float measuredM() const noexcept { return static_cast<float>(mDistM); }
+    /** The distance run on the track. */
+    float distanceM() const noexcept { return static_cast<float>(mDistM); }
 
     const Calibrator& calibrator() const noexcept { return mCal; }
 
 private:
-    /** A recent reading, for the speed along the line when the filter
-     *  starts (recentSpeed) and for whether the runner is moving on
-     *  (movingOn). Calibration takes it once the runner is (fed), or
-     *  passes it over, taken off the line of a confirmed stored track. */
+    /** A recent reading, for whether the runner is moving on (movingOn).
+     *  Calibration takes it once the runner is (fed), or passes it over,
+     *  taken off the line of a confirmed stored track. */
     struct Recent {
         uint32_t tMs  = 0;
         Vec2     p;
@@ -273,8 +269,6 @@ private:
     /** How many of the newest and of the oldest of them movingOn() takes the
      *  mean of. It judges only a full window of twice as many. */
     static constexpr uint8_t kMovingEnds = 5;
-    /** How many of them recentSpeed() fits, at most. */
-    static constexpr uint8_t kSpeedReadings = 8;
 
     void clearRun() noexcept;
     bool isGood(const Sample& s) const noexcept;
@@ -283,38 +277,28 @@ private:
     void onCalibration(Calibrator::Change c, uint32_t tMs, Events& ev) noexcept;
     void credit(float m) noexcept;
 
-    // On the line: positions are metres along the current lane's line,
-    // unwrapped (whole laps added), from station 0.
+    // On the line: positions are metres along the current lane's line, from
+    // station 0.
     float lineOffset() const noexcept { return mTable.lineOffsetM(mLane); }
     float lapLen() const noexcept { return mModel.lapLengthM(lineOffset()); }
     float posOf(float tau) const noexcept { return mModel.sOf(tau, lineOffset()); }
     float nearest(float pos, float ref) const noexcept; ///< pos plus whole laps, nearest ref
-    void  beginLine(float pos, uint32_t tMs) noexcept;
+    /** A GPS position (drift removed) on the runner's lane line. */
+    float linePos(Vec2 p) const noexcept { return posOf(mModel.project(p - mDrift, lineOffset()).tau); }
+    void  beginLine(Vec2 p, uint32_t tMs) noexcept;
     void  endLine() noexcept;
-    float recentSpeed(uint32_t tMs) const noexcept;
+    /** The reading at p is the last counted, at tMs. */
+    void  setPrev(Vec2 p, uint32_t tMs) noexcept;
     bool  movingOn() const noexcept;
     void  feedCalibration(uint32_t tMs, Events& ev) noexcept;
-    void  anchor(float pos, uint32_t tMs, float allowM) noexcept;
     void  rebaseModel(const TrackModel& next, Vec2 nextDrift) noexcept;
     void  lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept;
-    float advance(float z, float pred, uint32_t tMs, bool gap, bool poorSpell = false) noexcept;
+    /** The way along the line from the last reading counted to pos, at tMs,
+     *  signed (above 0 the way the line's position grows): the nearer way
+     *  round, or over a gap the way round, in the direction the runner was
+     *  last going, that best fits the odometer's distance over it. */
+    float stepAlong(float pos, uint32_t tMs) const noexcept;
     void  trackDrift(float tau, float lateral, float progressM) noexcept;
-    /** True when it reversed the model (the reading's station is then the
-     *  old model's). */
-    bool  watchDirection(Vec2 p, float tau) noexcept;
-    /** On the line: the runner turned round at mX; creditM (the way back not
-     *  yet credited) is credited, and the model reversed with the runner
-     *  where they are. */
-    void  reverseOnLine(float creditM) noexcept;
-    /** A gap's reading taken as a turn only if running on to the same place
-     *  would have needed this many times the speed before the gap. */
-    static constexpr float kTurnPaceK = 1.5f;
-    /** ...and at least this speed: before the gap the runner may have been
-     *  standing or jogging. */
-    static constexpr float kTurnMinMps = 4.0f;
-    /** The most the share since mResumeT can be: maxSpeedMps over the
-     *  active time since. */
-    float resumeShareCap(uint32_t tMs) const noexcept;
 
     // Return visits and the visit check
     Vec2  shrinkOffset(Vec2 d, const float A[3], float scale, bool* unsure = nullptr) const noexcept;
@@ -349,15 +333,12 @@ private:
     bool     mPaused      = false;
     PauseLog mPauses;            ///< Recent pauses, for a step across one
     uint32_t mPauseStartT = 0;
-    uint32_t mResumeT     = 0;      ///< The resume the line has waited to restart from since
 
     // Distance
     double   mDistM     = 0.0;   ///< Credited
-    float    mShownM    = 0.0f;  ///< Its highest so far
     bool     mHaveOdo   = false;
     float    mLastOdo   = 0.0f;  ///< The odometer at the last reading
     float    mOdoStep   = 0.0f;  ///< That reading's step
-    uint32_t mLastOdoT  = 0;     ///< and when it last moved, or the last reading with a fix
     bool     mHaveLastP = false;
     bool     mLastGood  = false; ///< The latest reading was good
     Vec2     mLastP;             ///< Latest good position
@@ -370,18 +351,17 @@ private:
     bool     mPlaced     = false; ///< A supplied model has been placed in the frame
     bool     mWantSwitch = false; ///< A fit is waiting for a reading on the track to switch to
     bool     mLine       = false; ///< Measuring on the line
-    float    mX          = 0.0f;  ///< Smoothed position
-    float    mV          = 0.0f;  ///< Smoothed speed, m/s
-    uint32_t mFilterT    = 0;
-    float    mUmax       = 0.0f;  ///< High-water mark of mX
-    float    mFilterOdo  = 0.0f;  ///< The odometer at mFilterT
     double   mLineDistM  = 0.0;   ///< Distance where the line started
     float    mLineOdo    = 0.0f;  ///< and the odometer then
-    uint8_t  mOutliers   = 0;
-    bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the filter's last one
-    bool     mGapNoFix   = false; ///< A reading with no fix since the filter's last one
-    bool     mNeedAnchor = false; ///< After a resume: restart on the next reading on the track
-    float    mResumeRunM = 0.0f;  ///< The odometer's share since the resume, until then
+    bool     mHavePrev   = false; ///< The last reading counted on the line:
+    Vec2     mPrevP;              ///< its GPS position (the model and lane in use place it)
+    uint32_t mPrevT      = 0;     ///< when
+    float    mPrevOdo    = 0.0f;  ///< the odometer then
+    double   mPrevDistM  = 0.0;   ///< and the distance then
+    bool     mReanchor   = false; ///< Resumed: the next reading counts the odometer's way since the pause
+    int8_t   mDir        = 0;     ///< The way the runner was last going along the line: +1, -1, 0 not yet known
+    bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the last counted
+    bool     mGapNoFix   = false; ///< A reading with no fix since the last counted
 
     // Off track
     bool     mOff        = false; ///< Off the track: nothing credited
@@ -391,23 +371,10 @@ private:
     uint32_t mOffSinceT  = 0;     ///< When offTrackReadings in a row confirmed it
     uint32_t mOffFirstT  = 0;     ///< The first of those readings
     float    mOffFirstDistM = 0.0f; ///< and the distance then
-    float    mOffV       = 0.0f;  ///< Speed along the line when the runner went off
-    float    mRejoinPos  = 0.0f;  ///< Position at the first on-track reading of a rejoin
-    uint32_t mRejoinT    = 0;     ///< and its time
-    float    mLastZ      = 0.0f;  ///< Raw position of the last reading used on the line
-    bool     mHaveZ      = false;
-    float    mSafeUmax   = 0.0f;  ///< Progress at the last reading close to the line, kept
-    double   mSafeDistM  = 0.0;   ///< to undo what the filter's momentum credits as the
-    bool     mHaveSafe   = false; ///< runner turns off the track
-    uint32_t mSafeT      = 0;     ///< and its time
 
     bool  mHaveLateral = false;
     float mLateralM    = 0.0f;
     float mOffLanesM   = 0.0f;
-    /** The last reading on the runner's line (mSafeT) is where they left
-     *  only if it came this soon before the reading that confirms them off
-     *  (the offTrackReadings-th in a row). */
-    static constexpr uint32_t kSafeMaxAgeMs = 20000;
 
     float mHdop = -1.0f; ///< HDOP of the reading being handled
 
@@ -427,10 +394,6 @@ private:
     uint16_t   mAlignPts   = 0;  ///< Calibrator points at the last alignment
     uint16_t   mTurnPts    = 0;  ///< Calibrator points at the last turn test
     int8_t     mTurnRun    = 0;  ///< Clear turn tests in a row, signed by the way round
-    bool       mHaveDirP   = false; ///< Running direction: smoothed position, and the way
-    Vec2       mDirP;               ///< moved along the stored direction while lining up
-    float      mDirAcc     = 0.0f;
-    float      mDirPeak    = 0.0f;  ///< mDirAcc's highest since the direction was last set
     VisitCheck mVisit;
 };
 

@@ -440,12 +440,12 @@ Session::Events Session::setLane(uint8_t lane, uint32_t tMs, bool* ok) noexcept
             if (mJoinKind == Join::Runner && !msAfter(mLastT, mJoinT)) {
                 // The runner's lane, then "No lane" before the next reading
                 // (a mis-tap put right): no visit at all (leaveTrack).
-                leaveTrack(mJoinT, odoM(), mTracker.measuredM(), ev);
+                leaveTrack(mJoinT, odoM(), mTracker.distanceM(), ev);
             } else if (mTracker.isRunning() && mTracker.isOffTrack()) {
                 const uint32_t t = mTracker.offTrackFromTMs();
                 leaveTrack(t, odoAtTime(t), mTracker.offTrackFromM(), ev);
             } else {
-                leaveTrack(when, odoM(), mTracker.measuredM(), ev);
+                leaveTrack(when, odoM(), mTracker.distanceM(), ev);
             }
             mAwayFirst = true;
             done       = true;
@@ -586,7 +586,7 @@ void Session::addEvent(Events& ev, EventType type, uint32_t tMs) noexcept
     e.segment     = mSeg;
     e.trackNumber = mTrackNumber;
     e.totalM      = roadDistanceM() + static_cast<float>(mTrackBaseM)
-        + (mSeg == Segment::Track && mTracker.isRunning() ? mTracker.measuredM() : 0.0f);
+        + (mSeg == Segment::Track && mTracker.isRunning() ? mTracker.distanceM() : 0.0f);
 }
 
 void Session::segmentChanged(Events& ev, Segment from, Segment to, uint32_t tMs) noexcept
@@ -1221,7 +1221,7 @@ bool Session::startTracker(uint32_t tMs, uint8_t lane, const TrackModel* model) 
     if (!mTracker.start(tMs, lane, mTable, model)) {
         return false;
     }
-    mTracker.seedOdometer(odoM(), tMs); // the road was counted to here
+    mTracker.seedOdometer(odoM()); // the road was counted to here
     if (model != nullptr && mJoinNumber == 0) {
         mTracker.confirmOwnFit(); // a track visited earlier in the run, not stored
     }
@@ -1318,7 +1318,7 @@ void Session::trackStep(const Sample& s, bool good, Vec2 p, bool added, Events& 
             const float widen = hdopWiden(s.hdop, c);
             if (lat <= c.offLanesM * widen) {
                 mLastOnT = s.tMs; // where the runner was last on the track
-                mLastOnM = T.measuredM();
+                mLastOnM = T.distanceM();
             }
             if (lat > c.exitFarM * widen) {
                 if (mFarRun < 255) {
@@ -1354,7 +1354,7 @@ void Session::trackStep(const Sample& s, bool good, Vec2 p, bool added, Events& 
         if (d <= c.exitAwayM) {
             mAreaT      = s.tMs;
             mAreaOdo    = odoM();
-            mAreaTrackM = T.measuredM();
+            mAreaTrackM = T.distanceM();
         } else if (d > c.exitNoModelM) {
             leaveTrack(mAreaT, mAreaOdo, mAreaTrackM, ev);
         }

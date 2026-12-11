@@ -82,7 +82,7 @@ const Pinned kPinned[] = {
      {0x1.00d885e2497d2p-1, -0x1.ce9bd1232bfeep-1, -0x1.9124c870253d2p-3}},
 };
 
-constexpr uint64_t kPinnedTraceHash = 0x911b7ed2e55c037dull;
+constexpr uint64_t kPinnedTraceHash = 0x6b9950d9f7e012c8ull;
 
 TEST(PortableRandom, PinnedValues)
 {

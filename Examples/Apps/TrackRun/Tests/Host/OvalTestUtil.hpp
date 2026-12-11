@@ -35,12 +35,21 @@ inline TraceGen::Speed steady(float mps)
     return s;
 }
 
-// Noisy GPS: white noise per axis plus a slow drift, and GPS distance that
-// over-reads by about 12% at running pace.
+// Noisy GPS, as a receiver gives it: an error per axis that wanders over a
+// minute or two (half of sigmaM: sigmaM in full, wandering, takes a runner
+// lanes off the track for half a minute at a time), a little white noise on
+// top, and a slow drift; a runner standing still is held where they stopped;
+// GPS distance over-reads by about 12% at running pace.
+constexpr float kPosTauS   = 90.0f;
+constexpr float kPosWhiteM = 0.3f;
+
 inline TraceGen::Noise noisy(float sigmaM, float driftStepM = 0.1f, float distJitterM = 1.5f)
 {
     TraceGen::Noise n;
-    n.posSigmaM   = sigmaM;
+    n.posSigmaM   = 0.5f * sigmaM;
+    n.posTauS     = kPosTauS;
+    n.whiteSigmaM = kPosWhiteM;
+    n.staticHold  = true;
     n.driftStepM  = driftStepM;
     n.distJitterM = distJitterM;
     n.metresAccBaseM = 2.0f + 0.5f * sigmaM; // the accuracy figure in metres, for metresHdop()

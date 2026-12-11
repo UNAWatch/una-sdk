@@ -197,7 +197,7 @@ TEST(OffLanes, APauseInAShortSpellOffCreditsNothingWalked)
         ASSERT_TRUE(d.t.isOffTrack());
         ASSERT_FALSE(d.t.hasLeft());
         d.pause(d.tMs + 500);
-        const float before = d.t.measuredM();
+        const float before = d.t.distanceM();
         d.tau = d.m.tauOf(std::fmod(d.m.sOf(d.tau, line1) + 80.0f, d.m.lapLengthM(line1)), line1);
         d.tMs += 120000;
         d.resume(d.tMs + 200);
@@ -205,7 +205,7 @@ TEST(OffLanes, APauseInAShortSpellOffCreditsNothingWalked)
             d.step(line1, 0.0f, 1.0f);
         }
         ASSERT_FALSE(d.t.isOffTrack());
-        EXPECT_LT(d.t.measuredM() - before, 30.0f) << "the 80 m walked while paused; on before " << onBefore;
+        EXPECT_LT(d.t.distanceM() - before, 30.0f) << "the 80 m walked while paused; on before " << onBefore;
     }
 }
 

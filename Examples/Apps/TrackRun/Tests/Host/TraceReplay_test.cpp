@@ -93,7 +93,7 @@ namespace {
 // lane 2 from the start point, then 40 m.
 constexpr double kFixtureRunM = 1258.1;
 
-void replayFixture(const std::string& path, int version)
+void replayFixture(const std::string& path, int version, double overGpsM = 1.0)
 {
     TraceCsv::File f;
     std::string err;
@@ -134,12 +134,12 @@ void replayFixture(const std::string& path, int version)
     // the run itself (less a reading at 5 m/s, for where the last reading
     // falls) and the kernel's GPS distance over the run: GPS distance before
     // the line, which over-reads, then the line, which must not add more
-    // than GPS distance would have.
+    // than GPS distance would have (give or take overGpsM).
     const double gpsRunM = static_cast<double>(f.rows.back().s.gpsDistM) - f.rows[tr.startIndex].s.gpsDistM;
     std::printf("[ fixture  ] v%d: %.2f m (on the line from %.1f m); run %.1f m, GPS distance %.2f m\n", version,
                 r.finalTotal, r.total[lineAt], kFixtureRunM, gpsRunM);
     EXPECT_GE(r.finalTotal, kFixtureRunM - 5.0);
-    EXPECT_LE(r.finalTotal, gpsRunM + 1.0);
+    EXPECT_LE(r.finalTotal, gpsRunM + overGpsM);
 }
 
 
@@ -149,8 +149,12 @@ TEST(TraceReplay, ReplaysTheFixture)
 {
     // Version 1: accuracy_m (metres) is read as HDOP, divided by uereM. The
     // first row's 3.7 m is HDOP 0.925, an error of 3.7 m again, so the
-    // readings' weights, and the replay, match a reading in metres.
-    replayFixture(kFixtureV1, 1);
+    // readings' weights, and the replay, match a reading in metres. Its
+    // readings carry white noise, 3 m an axis drawn afresh each second, which
+    // a receiver's positions do not: the way along the line between them
+    // reads over by about as much as GPS distance does, so it is held to GPS
+    // distance within 1%.
+    replayFixture(kFixtureV1, 1, 0.01 * kFixtureRunM);
     TraceCsv::File f;
     std::string err;
     ASSERT_TRUE(TraceCsv::read(kFixtureV1, f, err)) << err;

@@ -79,19 +79,8 @@ struct Config {
 
     // On the lane line --------------------------------------------------------
 
-    /** Alpha-beta filter on the along-line position. */
-    float abAlpha = 0.5f;
-    float abBeta  = 0.12f;
-
-    /** A reading whose along-line position is further than this from the
-     *  prediction (widened by HDOP, plus half of maxSpeedMps x the time since
-     *  the last reading used) is an outlier, and is not used. Three in a row
-     *  restart the filter at the third. */
-    float outlierM = 20.0f;
-
-    /** Progress is credited only while the smoothed speed along the line is
-     *  at least this: standing near the line, noise alone never moves the
-     *  distance on. Crediting is only delayed, never lost. */
+    /** The slowest a known track is joined at: the runner must be moving
+     *  along it at least this fast. */
     float stillMps = 0.5f;
 
     /** Calibration takes points only while the runner is moving on at least
@@ -102,18 +91,17 @@ struct Config {
      *  centre and count as laps. Walking clears it. */
     float calMovingMps = 1.0f;
 
-    /** Readings further apart than this are a gap: the runner went on at
-     *  about the average speed over it. Also the longest the runner is taken
-     *  to have run on from the last reading to a pause. */
+    /** Readings counted on the line further apart than this, across poor
+     *  readings or none, are a gap: the way round to the reading after it
+     *  is the one that fits the odometer over the gap, the way the runner
+     *  was last going. Nearer together, the step is the nearer way round. */
     uint32_t maxCrossGapMs = 10000;
 
     /** Off track: offTrackReadings readings in a row beyond the lanes by
-     *  offLanesM (below) freeze progress; offTrackMs of it is leaving the
+     *  offLanesM (below) stop the counting; offTrackMs of it is leaving the
      *  track; back within three quarters of offLanesM for rejoinReadings
-     *  readings rejoins. Where the runner left is the last reading within a
-     *  third of offTrackM of their own line that still moved along it. */
-    float    offTrackM        = 15.0f;
-
+     *  readings rejoins. The runner left at the last reading counted on the
+     *  line. */
     /** Leaving the track is judged outside its lanes, from lane 1's line to
      *  the last lane's, not from the runner's lane line: a lane set that is
      *  not the runner's is still the track. Off once further than offLanesM
@@ -165,13 +153,6 @@ struct Config {
      *  scratch. */
     float alignMaxOffsetM = 35.0f;
     float alignMaxScaleM  = 9.0f;
-
-    /** Running direction: while a stored track is lined up, and on the line
-     *  on any track, a runner whose own movement has gone this far against
-     *  the model's direction along the track, net, is running it the other
-     *  way round, and the model is reversed (forward running counts for no
-     *  more than this, so turning round is judged 30 to 60 m back). */
-    float alignDirM     = 30.0f;
 
     /** While lining up, each direction of the offset estimate is used in
      *  full beyond alignSigHi standard errors, not at all within alignSigLo,
