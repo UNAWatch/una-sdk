@@ -47,7 +47,16 @@ struct Distance {
         if (whole > maxWhole()) whole = maxWhole();
         const float frac = units - whole;
         uint16_t idx = static_cast<uint16_t>(frac / Menu::kFracStep + 0.5f);
-        if (idx >= Menu::kCountFrac) idx = Menu::kCountFrac - 1;
+        // A fraction that rounds up to the next whole carries into it
+        // (4.99999 mi is 5.00), or stays on the top step at the maximum.
+        if (idx >= Menu::kCountFrac) {
+            if (whole < maxWhole()) {
+                ++whole;
+                idx = 0;
+            } else {
+                idx = Menu::kCountFrac - 1;
+            }
+        }
         fracIdx = idx;
         stage = WHOLE;
     }
@@ -109,6 +118,12 @@ struct Time {
         uint16_t s = static_cast<uint16_t>(totalSeconds % 60u);
         if (m > Menu::kMaxMin) m = Menu::kMaxMin;
         s = static_cast<uint16_t>(((s + Menu::kStepSec / 2u) / Menu::kStepSec) * Menu::kStepSec);
+        // Seconds that round up to the next minute carry into it, or stay
+        // on the top step at the maximum.
+        if (s >= 60u && m < Menu::kMaxMin) {
+            ++m;
+            s = 0;
+        }
         if (s > Menu::kMaxSec) s = Menu::kMaxSec;
         minutes = m;
         seconds = s;

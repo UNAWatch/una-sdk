@@ -256,19 +256,20 @@ size_t wrapTwo(const char* text, char* line1, char* line2, size_t cap, const lv_
             cut = i;
         }
     }
+    const char* rest = text + cut;
     if (cut == 0) {
         // One word too long for the line: cut it there, and the rest of the
-        // word is dropped with it.
-        copyText(line1, cap, text, len);
-        fitWidth(line1, cap, font, width1);
+        // word is dropped with it. The words after it go on the second line.
         size_t used = 0;
         while (text[used] != '\0' && text[used] != ' ') {
             ++used;
         }
-        return static_cast<size_t>(text - start) + used;
+        copyText(line1, cap, text, used);
+        fitWidth(line1, cap, font, width1);
+        rest = text + used;
+    } else {
+        copyText(line1, cap, text, cut);
     }
-    copyText(line1, cap, text, cut);
-    const char* rest = text + cut;
     while (*rest == ' ') {
         ++rest;
     }
@@ -356,7 +357,9 @@ void formatTotals(const SDK::Workout::Library::Entry& entry, bool imperial, char
         std::snprintf(dist, sizeof(dist), "%s %s", number, imperial ? "mi" : "km");
     }
     if (entry.timeMs > 0) {
-        const uint32_t min = (entry.timeMs + 30000u) / 60000u;
+        // Rounded to the minute without adding to the total: it saturates at
+        // UINT32_MAX, and adding would wrap it.
+        const uint32_t min = entry.timeMs / 60000u + (entry.timeMs % 60000u >= 30000u ? 1u : 0u);
         if (min >= 60) {
             std::snprintf(time, sizeof(time), "%lu h %02lu", static_cast<unsigned long>(min / 60),
                           static_cast<unsigned long>(min % 60));
