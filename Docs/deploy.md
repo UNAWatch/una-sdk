@@ -48,8 +48,10 @@ The loop is then:
 ```
 una> usb drive on      # the drive opens
      ... copy the .uapp into Apps/<AppName>/, then flush the drive ...
-una> reset             # the watch restarts with the new app, usable on the cable
+una> reset             # the watch restarts with the new app
 ```
+
+With `usb reopen off` (the default), the new app can be used with the cable in. With `usb reopen on`, the drive opens again after `reset` and apps don't run while it is open, so unplug the cable to use the new app.
 
 Opening or closing the drive reconnects the serial port, so reopen it in your terminal afterwards. On older kernels the drive does not come back after `reset`: unplug and plug the cable in again to copy the next build.
 
