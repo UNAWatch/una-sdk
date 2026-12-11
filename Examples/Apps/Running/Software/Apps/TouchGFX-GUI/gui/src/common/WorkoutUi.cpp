@@ -203,21 +203,23 @@ uint16_t wrapTwo(const touchgfx::Unicode::UnicodeChar* text, touchgfx::Unicode::
             cut = i;
         }
     }
+    const touchgfx::Unicode::UnicodeChar* rest = text + cut;
     if (cut == 0) {
         // One word too long for the line: cut it there, and the rest of the
-        // word is dropped with it.
-        touchgfx::Unicode::strncpy(line1, text, static_cast<uint16_t>(cap - 1));
-        line1[cap - 1] = 0;
-        fitWidth(line1, typography, width1);
+        // word is dropped with it. The words after it go on the second line.
         uint16_t used = 0;
         while (text[used] != 0 && text[used] != ' ') {
             ++used;
         }
-        return static_cast<uint16_t>(text - start + used);
+        const uint16_t n = used < cap - 1 ? used : static_cast<uint16_t>(cap - 1);
+        touchgfx::Unicode::strncpy(line1, text, n);
+        line1[n] = 0;
+        fitWidth(line1, typography, width1);
+        rest = text + used;
+    } else {
+        touchgfx::Unicode::strncpy(line1, text, cut);
+        line1[cut] = 0;
     }
-    touchgfx::Unicode::strncpy(line1, text, cut);
-    line1[cut] = 0;
-    const touchgfx::Unicode::UnicodeChar* rest = text + cut;
     while (*rest == ' ') {
         ++rest;
     }
@@ -305,7 +307,9 @@ void formatTotals(const SDK::Workout::Library::Entry& entry, bool imperial, char
                       static_cast<double>(v), imperial ? "mi" : "km");
     }
     if (entry.timeMs > 0) {
-        const uint32_t min = (entry.timeMs + 30000u) / 60000u;
+        // Rounded to the minute without adding to the total: it saturates at
+        // UINT32_MAX, and adding would wrap it.
+        const uint32_t min = entry.timeMs / 60000u + (entry.timeMs % 60000u >= 30000u ? 1u : 0u);
         if (min >= 60) {
             std::snprintf(time, sizeof(time), "%lu h %02lu", static_cast<unsigned long>(min / 60),
                           static_cast<unsigned long>(min % 60));
