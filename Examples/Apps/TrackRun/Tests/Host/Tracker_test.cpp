@@ -644,17 +644,27 @@ TEST(Tracker, AWildFixOnTheLineIsNotCounted)
 TEST(Tracker, AWildFirstReadingAfterAResumeIsReplaced)
 {
     // Paused on the line, the runner stands a minute and runs on. The first
-    // reading after the resume is thrown about 54 m along the track (the
-    // one 12 readings on), and becomes the reading the line runs on from,
-    // since nothing is checked across a pause. The next two are too fast
-    // from it but agree with each other: it was the wild one, and the line
-    // runs on from them. The total moves by the GPS noise at the reading
-    // the line runs on from: -1.6 to +3.9 m over the four seed sets. Kept,
-    // the wild reading adds about 20 m.
+    // reading after the resume is thrown along the track (the one 4, 7 or
+    // 12 readings on: about 18, 32 or 54 m), and becomes the reading the
+    // line runs on from, since nothing is checked across a pause. The step
+    // from it runs well ahead of the odometer, which the thrown position
+    // does not move: the odometer's way is credited, and the line runs on
+    // from the next reading. Over the four seed sets the total moves by
+    // -3.6 to +6.4 m: the GPS noise at the reading the line runs on from,
+    // and up to the check's 10 m for a reading thrown 18 m, which it lets
+    // through. Without the check, a reading thrown 32 m adds 11.6 to 15.6 m.
     TraceGen::Track track;
     const Oval::TrackModel stored = Replay::truthModel(track);
     std::vector<double> moved;
+    std::vector<std::pair<uint32_t, size_t>> cases; // seed, readings on
     for (uint32_t seed : kSeeds) {
+        for (size_t on : {4u, 7u, 12u}) {
+            cases.push_back({seed, on});
+        }
+    }
+    for (const auto& c : cases) {
+        const uint32_t seed = c.first;
+        const size_t   on   = c.second;
         Generator g(track, noisy(3.0f), seed);
         g.begin(0.0f, 1);
         g.runLaps(1.4, runner());
@@ -669,15 +679,15 @@ TEST(Tracker, AWildFirstReadingAfterAResumeIsReplaced)
         while (wild < tr.samples.size() && !tr.samples[wild].fix) {
             ++wild;
         }
-        ASSERT_LT(wild + 12u, tr.samples.size()) << "seed " << seed;
+        ASSERT_LT(wild + on, tr.samples.size()) << "seed " << seed;
         Trace thrown = tr;
-        thrown.samples[wild].lat = tr.samples[wild + 12u].lat;
-        thrown.samples[wild].lon = tr.samples[wild + 12u].lon;
+        thrown.samples[wild].lat = tr.samples[wild + on].lat;
+        thrown.samples[wild].lon = tr.samples[wild + on].lon;
         const Replay::TrackerResult r = Replay::runTracker(thrown, LaneTable::outdoor(), defaultCfg(), &stored);
         EXPECT_EQ(r.decreases, 0u) << "seed " << seed;
         moved.push_back(r.finalTotal - clean.finalTotal);
-        std::printf("[ wild fix ] after a resume, seed %u: total moved %+.2f m\n", seed, moved.back());
-        EXPECT_NEAR(moved.back(), 0.0, 6.0) << "seed " << seed;
+        std::printf("[ wild fix ] after a resume, seed %u, %zu on: total moved %+.2f m\n", seed, on, moved.back());
+        EXPECT_NEAR(moved.back(), 0.0, 10.0) << "seed " << seed << ", " << on << " on";
     }
     printStats("a wild fix after a resume, total moved (m)", moved);
 }
