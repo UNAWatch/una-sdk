@@ -197,16 +197,30 @@ namespace CustomMessage {
     };
 
     struct LapEnded : public SDK::MessageBase {
-        uint32_t lapNum;
+        uint32_t    lapNum;     ///< The lap now running
+        // The lap that ended, so the GUI need not rely on the last
+        // TrackDataUpd to have arrived.
+        uint32_t    endedNum;   ///< Track::Data::lapNum
+        float       distance;   ///< m
+        std::time_t time;       ///< s
+        float       pace;       ///< s/m
         LapEnded()
             : SDK::MessageBase(LAP_END)
             , lapNum(0)
+            , endedNum(0)
+            , distance(0.0f)
+            , time(0)
+            , pace(0.0f)
         {}
 
-        explicit LapEnded(uint32_t lapNum)
+        LapEnded(uint32_t lapNum, uint32_t endedNum, const LapSummary& ended)
             : LapEnded()
         {
-            this->lapNum = lapNum;
+            this->lapNum   = lapNum;
+            this->endedNum = endedNum;
+            distance       = ended.distance;
+            time           = ended.duration;
+            pace           = ended.paceAvg;
         }
     };
 
@@ -543,6 +557,7 @@ namespace CustomMessage {
     static_assert(sizeof(RunAlert) <= 256, "RunAlert must fit a message block");
     static_assert(sizeof(SettingsUpd) <= 256, "SettingsUpd must fit a message block");
     static_assert(sizeof(TrackDataUpd) <= 256, "TrackDataUpd must fit a message block");
+    static_assert(sizeof(LapEnded) <= 256, "LapEnded must fit a message block");
 
 } // namespace CustomMessage
 

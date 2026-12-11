@@ -136,8 +136,14 @@ void TrackResultScreen::dismissCb(lv_timer_t* t)
     self->mDismiss = nullptr;   // a one-shot timer deletes itself after this call
     switch (self->mResult) {
         case Result::Saved:
-            // Nothing recorded: the summary would be the previous activity's.
-            ScreenManager::instance().goTo(self->mNothingSaved ? ScreenId::Main : ScreenId::TrackSummary);
+            if (self->mNothingSaved) {
+                // Nothing recorded: the summary would be the previous
+                // activity's. The run's end turned GPS off, so close as a
+                // discard does.
+                self->mModel.exitApp();
+            } else {
+                ScreenManager::instance().goTo(ScreenId::TrackSummary);
+            }
             break;
         case Result::Discarded:   self->mModel.exitApp(); break;
         case Result::StartFailed:
