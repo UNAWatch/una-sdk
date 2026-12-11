@@ -30,7 +30,9 @@ While the cable is in, the watch also shows up as a serial port next to the driv
 Ejecting the drive also flushes it. On Windows, though, ejecting also disconnects the serial port until the cable is replugged.
 
 > [!WARNING]
-> Wait about 10 seconds after `reset` before using the serial port again. Opening the port and typing anything within about 10 seconds of startup puts the watch into factory test mode (prompt `una-test>`). Opening it without typing only delays startup by up to 10 seconds. In test mode, type nothing more; closing the port restarts the watch normally.
+> Don't type in the serial port right after the watch starts. If the port is opened within about 10 seconds of startup, any keystroke within 10 seconds of opening it puts the watch into factory test mode (prompt `una-test>`). After `reset`, wait about 10 seconds from the moment the terminal reconnects before typing. Opening the port without typing only delays startup, by up to 10 seconds after the port opens.
+>
+> To leave test mode, type `boot` (kernel 1.8.0 and later): it restarts the watch without the test-mode window, as [Driving a watch from a computer](watch-automation.md) describes. Closing the port also restarts the watch, but that start has the window again, so a terminal that reconnects by itself and is typed in straight away lands in test mode again.
 
 **Develop without unplugging (kernel 1.8.0 and later).** The `usb` command opens and closes the drive with the cable in:
 
@@ -39,7 +41,7 @@ Ejecting the drive also flushes it. On Windows, though, ejecting also disconnect
 | `usb` | Shows whether the drive is open, a computer is connected, and reopen is on |
 | `usb drive on` | Opens the drive, as plugging the cable in does |
 | `usb drive off` | Closes the drive, as unplugging does: the settings are reloaded and the apps come back. Flush the drive first (see above) |
-| `usb reopen on\|off` | Whether the drive also opens again after `reset` (default off) |
+| `usb reopen on\|off` | Whether the drive also opens again after `reset` (default off). Only with the drive closed (`usb drive off` first); saved in the watch's settings |
 
 The loop is then:
 
