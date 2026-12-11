@@ -285,15 +285,16 @@ inline std::vector<LineRun> lineRuns(const TraceGen::Trace& tr, const Replay::Se
 // lineRuns(), each stretch cut at the time the Session left the track, if it
 // did within it: an exit is placed back where the runner left (the Tracker's
 // offTrackFromTMs()), and from there the readings are road, measured as GPS
-// distance, though they were recorded on the line.
+// distance, though they were recorded on the line. An exit at a stretch's
+// first reading leaves none of it.
 inline std::vector<LineRun> keptLineRuns(const TraceGen::Trace& tr, const Replay::SessionResult& r)
 {
     std::vector<LineRun> out;
     for (LineRun l : lineRuns(tr, r)) {
         for (size_t k = 0; k < r.changes.size(); ++k) {
             const size_t at = sampleAtOrAfter(tr, r.changes[k].tMs);
-            if (r.changes[k].from == Oval::Session::Segment::Track && at > l.from && at <= l.to) {
-                l.to = at - 1;
+            if (r.changes[k].from == Oval::Session::Segment::Track && at >= l.from && at <= l.to) {
+                l.to = at > l.from ? at - 1 : l.from;
             }
         }
         if (l.to > l.from) {

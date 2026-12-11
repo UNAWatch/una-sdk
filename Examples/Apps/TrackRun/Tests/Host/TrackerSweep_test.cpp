@@ -188,7 +188,7 @@ TEST(TrackerSweep, StoredTracksWithDailyOffsets)
     auto pick = [&](int a, int b) { return PortableRandom::UniformInt(a, b)(rng); };
 
     std::vector<double> err[3], errAll, alignM, lineM, offErr, finalErr;
-    size_t failedRuns = 0, offTrack = 0, abandoned = 0, flips = 0;
+    size_t failedRuns = 0, offTrack = 0, abandoned = 0;
     for (int run = 0; run < total; ++run) {
         TraceGen::Track track;
         track.headingDeg  = static_cast<float>(uni(0.0, 360.0));
@@ -231,16 +231,15 @@ TEST(TrackerSweep, StoredTracksWithDailyOffsets)
                         << " sigma " << sigma << ": decreases " << r.decreases << ", lined up at reading "
                         << r.alignedAt << ", line at " << r.lineAt;
         abandoned += r.alignment.abandoned ? 1 : 0;
-        flips += r.alignment.flips;
         offTrack += firstOff != SIZE_MAX ? 1 : 0;
         const std::vector<double> errs = Replay::lineErrors(tr, r);
-        if (r.alignment.abandoned || r.alignment.flips > 0 || firstOff != SIZE_MAX || worstAbs(errs) > 25.0) {
+        if (r.alignment.abandoned || firstOff != SIZE_MAX || worstAbs(errs) > 25.0) {
             const size_t at = r.alignedAt != SIZE_MAX ? r.alignedAt : tr.samples.size() - 1;
-            std::printf("[ tsweep4  ] run %d: offset %.1f m at %.0f deg, lane %d, noise %.1f m, speed %.1f: %s, %d "
-                        "flip(s), lined up after %.0f m with offset %.1f, %.1f (truth %.1f, %.1f; scale %.1f), "
+            std::printf("[ tsweep4  ] run %d: offset %.1f m at %.0f deg, lane %d, noise %.1f m, speed %.1f: %s, "
+                        "lined up after %.0f m with offset %.1f, %.1f (truth %.1f, %.1f; scale %.1f), "
                         "off the track from reading %zu (line from %zu), worst |error| %.1f m, final %.1f m\n",
                         run, offset, ang * 57.29578, int(lane), sigma, speed,
-                        r.alignment.abandoned ? "abandoned" : "kept", r.alignment.flips, r.alignment.endM,
+                        r.alignment.abandoned ? "abandoned" : "kept", r.alignment.endM,
                         r.alignment.offset.x, r.alignment.offset.y, e + tr.offsetE[at], nn + tr.offsetN[at],
                         r.alignment.scaleM, firstOff, r.lineAt, worstAbs(errs),
                         errs.empty() ? 0.0 : std::fabs(errs.back()));
@@ -259,9 +258,9 @@ TEST(TrackerSweep, StoredTracksWithDailyOffsets)
         }
         finalErr.push_back(errs.empty() ? 0.0 : std::fabs(errs.back()));
     }
-    std::printf("[ tsweep4  ] %d stored-track runs with offsets up to 20 m: %zu failed, %zu wrongly abandoned, %zu "
-                "direction flips, %zu judged off the track\n",
-                total, failedRuns, abandoned, flips, offTrack);
+    std::printf("[ tsweep4  ] %d stored-track runs with offsets up to 20 m: %zu failed, %zu wrongly abandoned, "
+                "%zu judged off the track\n",
+                total, failedRuns, abandoned, offTrack);
     printStats("lined up after (m, GPS distance)", alignM);
     printStats("line started after (m run)", lineM);
     printStats("offset error when lined up (m)", offErr);
@@ -277,6 +276,5 @@ TEST(TrackerSweep, StoredTracksWithDailyOffsets)
     EXPECT_LE(percentile(finalErr, 1.0), kOffsetFinalWorst);
     EXPECT_EQ(failedRuns, 0u);
     EXPECT_EQ(abandoned, 0u);
-    EXPECT_EQ(flips, 0u);
     EXPECT_EQ(offTrack, 0u);
 }

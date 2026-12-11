@@ -93,7 +93,6 @@ A Tracker event (`Tracker::Event`, up to 8 an update) carries its type, time, th
 | Getter | Returns |
 |---|---|
 | `distanceM()` | The distance run on the track. Never decreases. |
-| `measuredM()` | The distance measured: it steps back by a few metres where the runner turned off the track (section 6.3); `distanceM()` holds over it |
 | `mode()`, `calibrationStage()`, `calibrationLaps()` | Section 6.4; laps of coverage calibration has seen |
 | `onLine()` | The distance is measured on the lane line |
 | `hasModel()`, `model()`, `lockedModel(out)` | The model in use; the locked fit, for the store |
@@ -146,20 +145,20 @@ The Tracker fits the track's shape and position to the GPS trace, then places re
 
 **Collecting.** Good fixes, in the Tracker's frame, are stored when the runner is `calSpacingM` (3 m) from the last stored point. A point is 6 bytes: decimetres as `int16`, the lane the runner had set, and its HDOP in twentieths. The buffer holds 512; when it fills, every other point is dropped and the spacing doubles, so it stays spread over the whole run. Points are not collected while paused, or while the runner is off the track, except on a stored track still to be confirmed (section 7.2). Collecting stops once the fit is locked or rejected.
 
-Only readings taken while the runner moves on count. The Tracker keeps its last 16 good readings and compares the mean position of the newest five with that of the oldest five, from the tenth reading after Start or a resume: means of fewer readings leave too much of the noise in. The runner is moving on when the means are at least `calMovingMps` (1 m/s) times their time apart, on two readings in a row. The noise of a runner standing still goes every way and the means take most of it out, while running keeps on one way. When the runner moves on, the readings in that window not yet taken are collected too, oldest first, each with the lane set when it was taken, so collecting starts where the running did (`Tracker.ReadingsCollectedLateKeepTheLaneTheyWereTakenIn`). Without this, a runner who waits at the line after Start leaves a cluster of points whose noise sweeps round the calibration's centre like laps: each fit fails on the cluster, and the track is rejected at `calRejectLaps`. In `Tracker.StandingAtTheLineAfterStartIsNotTakenForLaps`, 300 s standing at 3 or 4 m noise or 600 s at 5 m, then 6 laps, locks in every run, as do walking laps at 1.4 m/s; on a stored track, `Tracker.StandingAtTheLineOfAStoredTrackKeepsIt` keeps the track after a stand of 2 to 7 minutes, with the line within 25 m at the end, in all 40 runs, and collects readings of the stand in no more than 2 of them. Readings taken off the line of a confirmed stored track, which are not collected, are passed over when the runner moves on back on the line (`Tracker.ReadingsOffTheLineOfAConfirmedTrackAreNotCollectedOnTheWayBack`).
+Only readings taken while the runner moves on count. The Tracker keeps its last 16 good readings and compares the mean position of the newest five with that of the oldest five, from the tenth reading after Start or a resume: means of fewer readings leave too much of the noise in. The runner is moving on when the means are at least `calMovingMps` (1 m/s) times their time apart, on two readings in a row. The noise of a runner standing still goes every way and the means take most of it out, while running keeps on one way. When the runner moves on, the readings in that window not yet taken are collected too, oldest first, each with the lane set when it was taken, so collecting starts where the running did (`Tracker.ReadingsCollectedLateKeepTheLaneTheyWereTakenIn`). Without this, a runner who waits at the line after Start leaves a cluster of points whose noise sweeps round the calibration's centre like laps: each fit fails on the cluster, and the track is rejected at `calRejectLaps`. In `Tracker.StandingAtTheLineAfterStartIsNotTakenForLaps`, 300 s standing at 3 or 4 m noise or 600 s at 5 m, then 6 laps, locks in every run, as do walking laps at 1.4 m/s; on a stored track, `Tracker.StandingAtTheLineOfAStoredTrackKeepsIt` keeps the track after a stand of 2 to 7 minutes, with the line within 25 m at the end, in 39 or all 40 runs a seed set (the visit's own fit judged a changed track in the other), and collects readings of the stand in no more than 2 of them. Readings taken off the line of a confirmed stored track, which are not collected, are passed over when the runner moves on back on the line (`Tracker.ReadingsOffTheLineOfAConfirmedTrackAreNotCollectedOnTheWayBack`).
 
 **Coverage.** Every 8 points, the angle the points sweep round their centroid is summed. A closed loop adds a full turn whatever its shape; jogging back and forth cancels. A lap of coverage is a full turn with all of 36 angle bins visited. Its sign gives the running direction.
 
 **The fit.** Each time coverage completes another lap, the template is fitted. Unknowns: centre x and y, heading, R, and the runner's mean distance outside their lane line.
 
-- **Residual.** A point's signed distance from the kerb outline, less the line offset of the lane it was tagged with, less the runner's offset. Tagging each point with its lane means a lane change set on the watch does not bias the fit: a change from lane 1 to 4 halfway round lap 1, before the fit, shifted the locked centre by 0.016 m and R by -0.062 m on average over 100 pairs of runs, and moved the centre 0.30 m on average for a single run; the same change not set on the watch moved it 2.0 m (`Calibrator.LaneChangeDuringCalibrationDoesNotBiasTheFit`).
+- **Residual.** A point's signed distance from the kerb outline, less the line offset of the lane it was tagged with, less the runner's offset. Tagging each point with its lane means a lane change set on the watch does not bias the fit: a change from lane 1 to 4 halfway round lap 1, before the fit, shifted the locked centre by 0.028 m and R by -0.039 m on average over 100 pairs of runs, and moved the centre 0.065 m on average for a single run; the same change not set on the watch moved it 2.4 m (`Calibrator.LaneChangeDuringCalibrationDoesNotBiasTheFit`).
 - **Start.** The centroid and main axis of the points (the eigenvector of their 2 x 2 covariance), with R = 36.5 m, at every fit.
 - **Solver.** Levenberg-Marquardt on the 5 unknowns with analytic derivatives, inside iteratively reweighted least squares with Huber weights (k = 1.345 times a robust scale: 1.4826 times the median absolute residual, from a histogram so no residual buffer is needed), each times the point's `hdopWeight()`. The 5 x 5 normal equations are solved by Cholesky on the stack. At most 60 iterations.
 - **Robustness.** Levenberg-Marquardt is stable from a rough start where plain Gauss-Newton can overshoot on the heading. Huber weights keep a lane change, a bad patch or a few wild readings from dragging the fit, and stay convex enough to converge from the centroid.
-- **Noise on the bends.** A noisy point round a bend lands outside the line on average, by about variance / (2 x radius). The fit removes that bias using the robust scale; the mean signed R error at lock over 200 runs is -0.01 m with drift and -0.03 m without (`Calibrator.AccuracyAcrossNoiseHeadingsAndRadii`, `AccuracyWithoutDrift`).
+- **Noise on the bends.** A noisy point round a bend lands outside the line on average, by about variance / (2 x radius). The fit removes that bias using the robust scale; the mean signed R error at lock over 200 runs is -0.05 m with drift and -0.01 m without (`Calibrator.AccuracyAcrossNoiseHeadingsAndRadii`, `AccuracyWithoutDrift`).
 - **What R rests on.** The runner's offset is free, so the template can take any stadium shape: R is set by where the straights end, not by the 400 m. R is therefore the noisiest of the four, and the radius check is what rejects most non-standard tracks.
 
-**Stages.** One fit is the calibration. The first fit that passes the quality check (below) locks it: it is final, the line starts on it (section 6.3) and drift tracking starts. A fit that fails waits for the next lap of coverage, up to `calRejectLaps` (below). In `Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` (200 runs at 2 to 5 m noise, seed set 0) 185 runs locked at lap 1 and 15 at lap 2. On a stored track the calibrator locks only from `calVisitLaps` (lap 3) of coverage; a fit that passes before then is a check (`Change::Checked`, section 7.2).
+**Stages.** One fit is the calibration. The first fit that passes the quality check (below) locks it: it is final, the line starts on it (section 6.3) and drift tracking starts. A fit that fails waits for the next lap of coverage, up to `calRejectLaps` (below). In `Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` (200 runs at 2 to 5 m noise, seed set 0) all 200 runs locked at lap 1. On a stored track the calibrator locks only from `calVisitLaps` (lap 3) of coverage; a fit that passes before then is a check (`Change::Checked`, section 7.2).
 
 **Quality check.** A fit fails, checked in this order, when:
 
@@ -174,12 +173,12 @@ A failed check before `calRejectLaps` (lap 3) waits for the next lap; the distan
 
 | | Standard tracks (R 35 and 38 m, 2 to 5 m noise, lanes 1 to 8) | Non-standard shapes, laps 1 to 3 |
 |---|---|---|
-| R, top edge 39.70 m | at most 39.47 m: 0.23 m inside | double bend 1.85 m beyond; park loop 4.89 m; 300 m track 12.03 m; circle 15.30 m |
-| R, bottom edge 32.55 m | at least 33.32 m: 0.77 m inside | none come near it |
-| Shape, limit 2.0 m | at most 1.51 m | park loop 0.39 m beyond; circle 0.71 m beyond |
-| Scale, limit 9 m | at most 5.83 m | |
+| R, top edge 39.70 m | at most 39.35 m: 0.35 m inside | double bend 2.10 m beyond; park loop 4.67 m; 300 m track 12.03 m; circle 15.30 m |
+| R, bottom edge 32.55 m | at least 32.92 m: 0.37 m inside | none come near it |
+| Shape, limit 2.0 m | at most 0.83 m | circle 1.16 m beyond |
+| Scale, limit 9 m | at most 1.28 m | |
 
-Of the 100 standard tracks, 92 passed at lap 1 and 8 at lap 2. Every one passed by lap 3 on seed sets 0 to 3; on sets 1 and 3 a first fit reached R 39.82 m and 39.79 m, beyond the top edge: it failed, and a later lap's fit passed.
+All 100 standard tracks passed at lap 1 on seed sets 0 to 3. No first fit came nearer the top edge than R 39.53 m (seed set 1).
 
 The non-standard shapes are a 300 m track, an elongated lumpy 400 m loop, a 400 m circle, and a double-bend track with 60-degree arcs at 51.543, 34.000 and 51.543 m; each is rejected at lap 3 in every run at noise 0 to 5 m (`Calibrator.NonStandardShapesAreRejected`). The double bend is caught by R alone.
 
@@ -195,29 +194,28 @@ The non-standard shapes are a 300 m track, an elongated lumpy 400 m loop, a 400 
 
 The line starts at that reading's position, with no credit for the start itself.
 
-**Position.** Each good reading, less the tracked GPS offset (drift, below), is projected onto the current lane's line. Its position is kept as metres along the line, unwrapped (whole laps added), next to the prediction.
+**Position.** Each good reading, less the tracked GPS offset (drift, below), is projected onto the current lane's line, as metres along it.
 
-**Smoothing.** An alpha-beta filter on that position, `abAlpha` 0.5 and `abBeta` 0.12. The filter starts at the runner's speed along the line, from a line fit through the good readings of the last 5 s (`kSpeedWindowMs`). A reading further from the prediction than `outlierM` (20 m) times `hdopWiden()`, plus half `maxSpeedMps` times the time since the last reading used, is an outlier; three in a row restart the filter at the third.
 
-**Distance.** A high-water mark on the smoothed position. Progress counts only past the furthest point reached, and only while the smoothed speed is at least `stillMps` (0.5 m/s), so noise, jogging back and forth and standing still add nothing; crediting is delayed, never lost. Each stretch counts on the line of the lane being run at the time. In `Tracker.StandingAndJoggingOnTheSpotAddAlmostNothing` (4 m noise, 5 runs each), standing for 2 minutes added at most 3.9 m and resting for 3 minutes at most 5.5 m.
+**Distance.** Each good reading on the track is credited the way along the line from the last reading counted, whichever way the runner went, the nearer way round: running back the way they came counts, as does jogging back and forth. A reading further along the line than `maxSpeedMps` (12 m/s) from the last reading counted, over the active time between them, is a wild fix: it is neither counted nor kept, and the next reading measures from the last good one (the allowance grows with the time since it, so the line always catches up). In `Tracker.AWildFixOnTheLineIsNotCounted` a fix thrown about 54 m along the track moved the total by under 0.1 m. A step of a metre or more (`kDirStepM`) records which way the runner is going, for the gaps below. Standing still adds only what the reported position moves, which a receiver holds almost still. Each stretch counts on the line of the lane being run at the time. In `Tracker.StandingAddsAlmostNothingAndJoggingCountsBothWays` (4 m noise, 5 runs each, seed sets 0 to 3), standing for 2 minutes added at most 6.1 m and resting for 3 minutes at most 10.4 m, and jogging 15 m each way for 2 minutes was credited within 26 m of the way moved, a turn between two readings cutting its corner.
 
-**Gaps.** After a gap of over `maxCrossGapMs` (10 s) in good readings (a dropout, or a spell of HDOP over 4), the next reading is unwrapped next to where the odometer since the last good reading puts the runner, and taken as it is: the way covered is credited at once, no faster than `maxSpeedMps` over the gap, and the filter goes on at the average speed over the gap. The odometer says how far, not which way: when the reading fits that far back clearly better (by `outlierM`) than that far on, and running on to the same place would have taken more than 1.5 times the speed before the gap, or 4 m/s if that was slower (`kTurnPaceK`, `kTurnMinMps`; plus `outlierM`), and the way back (with what the direction watch had counted back before the gap) is at least `alignDirM` widened by the reading's HDOP, the runner turned round before the gap, and it is taken as the turn the direction watch below judges: the way back is credited (with what the watch had counted back before the gap), no faster than `maxSpeedMps`, the model is reversed there, and the watch starts again from that reading. The speed test is there because through a dropout the odometer adds only the chord, which fits a long way on as well as the short way back. Over a gap of readings that all had a fix but an HDOP over 4, the way credited is no more than the odometer over it: the kernel's distance sums those readings' noise, so it reads over rather than under, and a rest through such a spell is credited no further than Run credits it. A gap with a dropout in it is not held to the odometer, which adds only the chord there.
+**Gaps.** When the last reading counted is more than `maxCrossGapMs` (10 s) back, across readings with no fix or an HDOP over 4 (a dropout, or a poor spell), the runner may have gone more than half a lap. The odometer over the gap says how far, not which way: the reading after it is taken on the lap nearest to that far round the way the runner was last going (or, before any step has said, whichever way fits the odometer better), and the way along the line to it is credited, no faster than `maxSpeedMps` over the gap. Over a gap of readings that all had a fix but an HDOP over 4, the way credited is no more than the odometer over it: the kernel's distance sums those readings' noise, so it reads over rather than under, and a rest through such a spell is credited no further than Run credits it. A gap with a dropout in it is not held to the odometer, which adds only the chord there. Readings far apart with only good readings between (the runner off the track and seen all the while) take the nearer way round.
 
-**Pauses.** At the pause, the way run since the last reading is credited at the smoothed speed, for up to `maxCrossGapMs` (at a second pause before the line has restarted after the first resume, the odometer's share run since that resume instead). When the last good reading is more than `maxCrossGapMs` before the pause (a gap still open: a dropout, or a spell of HDOP over 4), no reading places the runner, and the odometer over the gap is credited instead, no faster than `maxSpeedMps`, as Run counts it. The service pauses the Tracker at the stop of a run that is not paused, so the same holds at the end of the run. Nothing counts while paused. At the first reading on the track after the resume, the odometer's share of every step since the resume is credited (readings with no fix or a poor HDOP in between carry it on, and so does a second pause; a spell judged off the track drops it, the rejoin allowance standing for the way meanwhile), capped at `maxSpeedMps` over the active time since the resume. The line then runs on from that one reading: the high-water mark and the filter are both set there, ahead of the mark or behind it. As in Run, what was run before the pause and what is run from the resume both count, and the way between does not. That reading's GPS noise moves the distance by as much as it is off along the line (section 13).
+**Pauses.** At the pause, the way from the last reading counted is the odometer's, as Run counts it, no faster than `maxSpeedMps`: no reading places the runner there, and a run that stops has none after it. Off the track, nothing is credited. The service pauses the Tracker at the stop of a run that is not paused, so the same holds at the end of the run. Nothing counts while paused. At the first reading on the track after the resume, the odometer's way since the resume is credited (the odometer leaves paused time out), and the line runs on from that reading. As in Run, what was run before the pause and what is run from the resume both count, and the way between does not.
 
 **The lock.** On a track not stored the line starts on the locked fit, and drift tracking (below) starts from zero against it. After a stored track is dropped, the line can start on a fit that passed only as a check; the next fit that passes locks, and the runner is kept at the same place on the track and measured on from there on the locked fit, with nothing credited or taken back. Drift tracking starts from zero against it there.
 
-**Lane changes.** `setLane()` keeps the runner's station and moves the measurement to the new lane's line. In `Tracker.LaneChange1To8AtHalfALapCreditsThePhysicalDistance` (lane 1 to 8 at half a lap, 20 runs) the error moved across the change by -0.43 m on average on a straight and +1.85 m on a bend.
+**Lane changes.** `setLane()` keeps the runner's station and moves the measurement to the new lane's line. In `Tracker.LaneChange1To8AtHalfALapCreditsThePhysicalDistance` (lane 1 to 8 at half a lap, 20 runs a seed set) the error moved across the change by +0.17 to +1.63 m on average on a straight over seed sets 0 to 3, and by +1.38 to +2.02 m on a bend.
 
 **Off the track.** Off the track is outside the lanes, not off the runner's own line: a runner on another lane than the one set (section 8) is still on the track, and the distance is theirs to put right by setting the lane. The distance outside the lanes is measured from lane 1's line to the last lane's (`offLanesM()`).
 
 - **Off.** `offTrackReadings` (3) readings in a row further than `offLanesM` (12 m) times `hdopWiden()` beyond the lanes mean the runner has left the track. Nothing is credited while off.
-- **Where.** Progress goes back to the last reading within a third of `offTrackM` (5 m, times `hdopWiden()`) of the runner's own line whose raw position still moved along it, so the filter's momentum does not credit the turn away or the way across the other lanes. That reading counts only if it came within `kSafeMaxAgeMs` (20 s) of the reading that confirms the runner off, and only if it takes back less than 60 m (3 times `outlierM`). Without one, the runner left at the first reading off. `measuredM()` steps back; `distanceM()` holds.
+- **Where.** The runner left at the last reading counted on the line, or at a resume since it: `offTrackFromTMs()` and `offTrackFromM()` give that time and the distance then.
 - **Gone.** After `offTrackMs` (30 s) off, `hasLeft()` says so. Under a `Session` the visit ends there (section 10.5).
-- **Back.** Within three quarters of `offLanesM` (9 m, times `hdopWiden()`) beyond the lanes for `rejoinReadings` (5) readings, the line restarts from the first of them: nowhere is the runner both off and back on. After a short spell (before `hasLeft()`, and under `offTrackMs` from going off to coming back), the way along the track is credited up to as far as running on at the speed when the runner went off would have gone; after a real absence, or a spell that lasted `offTrackMs` with no readings in it (an outage), none of it. A rejoin within `outlierM` plus that allowance ahead of the high-water mark is credited as the filter moves on; one behind it is not counted again up to the mark. A spell with a pause in it credits none of the way, and a resume still waiting when the runner comes back sets the line running on from the rejoin, ahead of the mark or behind it, as a resume on the track does.
+- **Back.** Within three quarters of `offLanesM` (9 m, times `hdopWiden()`) beyond the lanes for `rejoinReadings` (5) readings, the runner is back, and the line runs on from the last of them: nowhere is the runner both off and back on. After a short spell (before `hasLeft()`), the way along the line from the last reading counted is credited as for any step or gap, but no more than the odometer's distance over the spell: a runner who cut across, or came back on further round than they ran, is credited no more than they moved. After `hasLeft()`, none of the way is credited. A resume while off counts the odometer's way since the resume at the first reading back on, as a resume on the track does.
 - **While paused** nothing is judged: the counts start again from the resume, and a spell off that goes on after it counts towards `offTrackMs` from the resume.
 
-**Drift tracking.** Once a fit is locked, or from the end of lining up with a stored model, heading and R stay fixed but a slowly varying 2D offset between GPS and the model is tracked. Each reading's lateral offset that adds progress measures that offset along the line's normal. Normal equations weighted by `hdopWeight()` over about the last lap are solved for a translation (a uniform shift of the runner's own line is the same all the way round and cancels out), with a weak prior that holds the offset where no direction has been seen. The offset moves towards the solution by at most `driftPerLapM` (1.5 m) a lap of progress. That limit sits between two things the synthetic tests show. The generator's random-walk GPS drift needs more than 1.0 m a lap: at 1.0 m the model fell over 10 m behind the trace in long runs, and runners were judged off the lanes. A runner holding a line 11 m inside lane 1 must not pull the model along: at 2.0 m a lap or more they pull it until they are judged off (`OffLanes.EdgeLanesLeaveOnceOrStay`). In `Tracker.GrowingDriftAfterLockIsTracked` (drift growing at 0.012 m/s over 20 laps, about 27 minutes, then an 80 m detour), no reading on the track was judged off it, the detour was caught, and the error since the lock was 5.8 m at the 95th percentile in the first 10 minutes and 5.4 m after (seed set 0).
+**Drift tracking.** Once a fit is locked, or from the end of lining up with a stored model, heading and R stay fixed but a slowly varying 2D offset between GPS and the model is tracked. Each reading's lateral offset that adds progress measures that offset along the line's normal. Normal equations weighted by `hdopWeight()` over about the last lap are solved for a translation (a uniform shift of the runner's own line is the same all the way round and cancels out), with a weak prior that holds the offset where no direction has been seen. The offset moves towards the solution by at most `driftPerLapM` (1.5 m) a lap of progress. That limit sits between two things the synthetic tests show. The generator's random-walk GPS drift needs more than 1.0 m a lap: at 1.0 m the model fell over 10 m behind the trace in long runs, and runners were judged off the lanes. A runner holding a line 11 m inside lane 1 must not pull the model along: at 2.0 m a lap or more they pull it until they are judged off (`OffLanes.EdgeLanesLeaveOnceOrStay`). In `Tracker.GrowingDriftAfterLockIsTracked` (drift growing at 0.012 m/s over 20 laps, about 27 minutes, then an 80 m detour), no reading on the track was judged off it, the detour was caught, and the error since the lock was 4.6 m at the 95th percentile in the first 10 minutes and 4.8 m after (seed set 0).
 
 **Not standard.** On rejection the mode is NotStandard, the line ends, and the distance is GPS distance from there; what was measured on the line stays.
 
@@ -233,32 +231,32 @@ The line starts at that reading's position, with no credit for the start itself.
 
 ### 6.5 Figures
 
-**Calibration accuracy** (`Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` and `AccuracyWithoutDrift`: 200 runs each, noise 2 to 5 m, random heading, location, start, lane, speed, R 35 to 38 m; seed set 0). The locked fit rests on about a lap: it locked at lap 1 in 185 runs of 200 with drift and 184 without, and at lap 2 in the rest.
+**Calibration accuracy** (`Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` and `AccuracyWithoutDrift`: 200 runs each, noise 2 to 5 m, random heading, location, start, lane, speed, R 35 to 38 m; seed set 0). The locked fit rests on about a lap: it locked at lap 1 in all 200 runs, with drift and without.
 
 | At lock | 95th percentile | Worst |
 |---|---|---|
-| Centre, against the true track, with drift | 2.13 m | 3.55 m |
-| Centre, against where the drifting GPS trace was | 1.55 m | 2.49 m |
-| Centre, no drift | 1.48 m | 2.04 m |
-| Heading, with drift | 1.55 degrees | 2.14 degrees |
-| Heading, no drift | 1.47 degrees | 2.03 degrees |
-| R, with drift | 1.10 m | 1.80 m |
-| R, no drift | 0.99 m | 1.81 m |
+| Centre, against the true track, with drift | 4.42 m | 6.83 m |
+| Centre, against where the drifting GPS trace was | 0.78 m | 1.18 m |
+| Centre, no drift | 3.99 m | 5.64 m |
+| Heading, with drift | 1.86 degrees | 2.76 degrees |
+| Heading, no drift | 1.60 degrees | 2.10 degrees |
+| R, with drift | 1.32 m | 2.63 m |
+| R, no drift | 1.18 m | 2.42 m |
 
-**What an R error costs** (`Calibrator.DistanceCostOfARadiusError`, distance on the line against the truth, 95th percentile): 0.24 m with R exact, 0.53 m with R 0.5 m out, 1.02 m at 0.75 m and 1.44 m at 1.0 m.
+**What an R error costs** (`Calibrator.DistanceCostOfARadiusError`, distance on the line against the truth, 95th percentile): 0.29 m with R exact, 0.66 m with R 0.5 m out, 1.25 m at 0.75 m and 1.60 m at 1.0 m.
 
 **Error after the line** (`Tracker.ErrorAfterTheLineAcrossNoise`: 20 runs of 8 laps each at each noise, |distance - (odometer at the line + true distance run since)| at every reading on the line, 95th percentile, seed set 0):
 
 | Noise | Stored model | From scratch |
 |---|---|---|
-| 2 m | 4.9 m | 4.7 m |
-| 3 m | 6.8 m | 8.0 m |
-| 4 m | 8.9 m | 8.9 m |
-| 5 m | 11.5 m | 9.8 m |
+| 2 m | 3.0 m | 3.1 m |
+| 3 m | 4.1 m | 4.4 m |
+| 4 m | 5.4 m | 5.9 m |
+| 5 m | 6.4 m | 7.2 m |
 
 The error is counted from the line's first reading, so the noise of that reading is in every figure after it, and it is the error accumulated over the whole run on the line, not over a lap.
 
-**When the line starts** (`TrackerSweep.TwoHundredRandomisedRuns`, seed set 0): from scratch, after 1.20 laps of running at the median and 1.93 at the 95th percentile; on a stored track, after 109 m at the median and 182 m at the 95th percentile.
+**When the line starts** (`TrackerSweep.TwoHundredRandomisedRuns`, seed set 0): from scratch, after 1.06 laps of running at the median and 1.17 at the 95th percentile; on a stored track, after 114 m at the median and 199 m at the 95th percentile.
 
 ## 7. Stored tracks and return visits
 
@@ -316,7 +314,7 @@ The day's GPS can sit several metres from where it was when a track was stored, 
 
 **The line** starts at the first reading on the track after lining up ends (section 6.3). There is no start line: the line runs from wherever the runner is.
 
-**Running direction.** A stored track carries the direction it was calibrated in, and a fitted one the direction it was run in. While lining up, and on the line throughout, on any track, the runner's own movement along the track (lightly smoothed positions against the model's direction) is summed, but not while paused or judged off the track (the way off and back is not running along it), forward running counting for no more than `alignDirM` (30 m); at `alignDirM` against, net, the model is reversed. So a runner who turns round is judged to have done so after 30 to 60 m back, and jogging back and forth over less than that changes nothing. Judging it from raw movement keeps it clear of the offset still being lined up. On the line the runner stays where they are, the high-water mark is set there, and the way back from where they turned (the sum's fall from its highest) is credited. In `ReturnVisit.StoredTrackRunTheOtherWayRound` every run was reversed once, with or without a 35 m run-up behind the start; in `Tracker.TurningRoundIsCreditedTheOtherWay` three laps run back after four forward are credited 14 to 26 m short of the way moved, on a new track and on a stored one. The sum starts again when a stored track is dropped.
+**Running direction.** A stored track carries the direction it was calibrated in, and a fitted one the direction it was run in. On the line the model's direction does not matter: each step counts whichever way it goes. In `ReturnVisit.StoredTrackRunTheOtherWayRound` a track stored the other way round is measured as one stored the right way round, and in `Tracker.TurningRoundIsCreditedTheOtherWay` three laps run back after four forward are credited 2 to 12 m short of the way moved (seed sets 0 to 3), where the turn cuts its corner between two readings.
 
 **A wrong pick.** From `alignMinM` on (or once the points span `alignMaxM`), an offset in use beyond `alignMaxOffsetM` (35 m), or a robust scale beyond `alignMaxScaleM` (9 m), means the stored track is not this one. The scale limit widens with the root mean square HDOP of the points above 1.0 (`kAlignScaleRefHdop`); with no HDOP it stays at 9 m.
 
@@ -333,14 +331,14 @@ Until a stored track is confirmed, calibration keeps collecting even while the r
 
 | Offset | Lined up after (mean, range) | Offset error when lined up, mean / 95th | Worst error on the line, 95th | Error on the line at the end, mean |
 |---|---|---|---|---|
-| 0 m | 131 m (100 to 207) | 1.41 / 3.17 m | 16.6 m | -2.1 m |
-| 5 m | 153 m (100 to 353) | 1.31 / 3.32 m | 17.2 m | -1.6 m |
-| 10 m | 141 m (100 to 358) | 1.34 / 2.81 m | 21.4 m | -2.1 m |
-| 20 m | 132 m (100 to 199) | 1.53 / 2.82 m | 14.8 m | -0.3 m |
+| 0 m | 135 m (100 to 195) | 1.04 / 2.25 m | 9.0 m | 0.2 m |
+| 5 m | 131 m (100 to 207) | 0.99 / 1.90 m | 8.1 m | 0.3 m |
+| 10 m | 131 m (100 to 220) | 1.11 / 2.47 m | 8.2 m | 0.1 m |
+| 20 m | 130 m (100 to 214) | 1.00 / 2.08 m | 9.1 m | 0.0 m |
 
-Over all 160 runs, |error| on the line at the end is 10.7 m at the 95th percentile. The error on the line is counted from the line's first reading. What is left of the offset after lining up moves the position along the line one way on one side of the track and the other way on the other, so the worst error comes partway round and mostly cancels by the end of a lap. Drift tracking takes the rest of the offset out at up to 1.5 m a lap.
+Over all 160 runs, |error| on the line at the end is 5.9 m at the 95th percentile. The error on the line is counted from the line's first reading. What is left of the offset after lining up moves the position along the line one way on one side of the track and the other way on the other, so the worst error comes partway round and mostly cancels by the end of a lap. Drift tracking takes the rest of the offset out at up to 1.5 m a lap.
 
-**Neighbours** (`NeighbourSweep.TurnedNeighbourAt40And60m`, 300 runs a distance, seed sets 0 to 3): a neighbour turned 15 to 50 degrees was dropped in every run at 40 m and at 60 m. It was dropped after the distance was measured on its line in 77 to 87 runs of 300 at 40 m and 14 to 22 at 60 m; there, 300 to 367 m was measured on the wrong line on average, which the drop made up to GPS distance, 4.9 to 6.2 m more on average.
+**Neighbours** (`NeighbourSweep.TurnedNeighbourAt40And60m`, 300 runs a distance, seed sets 0 to 3): a neighbour turned 15 to 50 degrees was dropped in every run at 40 m and at 60 m. It was dropped after the distance was measured on its line in 73 to 80 runs of 300 at 40 m and 15 to 25 at 60 m; there, 260 to 305 m was measured on the wrong line on average, which the drop made up to GPS distance, at most 0.1 m more on average.
 
 ### 7.3 Checking a stored track on each visit, and saving the store
 
@@ -369,7 +367,7 @@ In between, the stored track stays and the visit counts as a use. When the visit
 
 **When the store is saved.** At the end of a run the service applies every visit's outcome (`TrackStore::applyRun()`) and writes `tracks.txt` when any of them changed the store. New, Updated and Replaced change the model; Unchanged changes the use count, the last-used date and the lane. So a run that lined up a stored track and kept it saves the file even when it never locked. Only a run whose every visit is None leaves the file alone. If the file cannot be written, the store goes back to what it held before the run.
 
-**Figures** (seed set 0). Blending (`ReturnVisit.SameTrackOnLaterVisitsBlendsInAndSettles`: 10 sequences of 8 visits, each day with its own offset): 61 of 70 later visits agreed and were blended, and the other 9 were in between and left the stored track as it was; the stored centre's error against the true track fell from 4.08 m on average after the first visit (worst 7.27 m) to 1.35 m after the eighth (worst 3.23 m), and R from 0.46 to 0.20 m. In `ReturnVisit.ChangedTrackReplacesTheStoredOne`, a track stored at R 35 m and really 38 m differed by 2.71 to 2.93 m of R and was replaced every time; a stored heading 6 degrees out differed by 5.67 to 6.24 degrees and was replaced every time.
+**Figures** (seed set 0). Blending (`ReturnVisit.SameTrackOnLaterVisitsBlendsInAndSettles`: 10 sequences of 8 visits, each day with its own offset): 61 of 70 later visits agreed and were blended, 7 were in between and left the stored track as it was, and 2 clearly differed and replaced it; the stored centre's error against the true track fell from 5.01 m on average after the first visit (worst 9.17 m) to 1.47 m after the eighth (worst 3.01 m), and R from 0.35 to 0.12 m. In `ReturnVisit.ChangedTrackReplacesTheStoredOne`, a track stored at R 35 m and really 38 m differed by 2.63 to 3.19 m of R and was replaced every time; a stored heading 6 degrees out differed by 6.14 to 6.79 degrees and was replaced every time.
 
 ## 8. The lane: the runner's
 
@@ -408,7 +406,7 @@ There are two lanes to tell apart:
 - **Distances only widen**, never tighten.
 - **Left unweighted:** the calibrator's robust scale, shape and coverage checks (so their limits keep their meaning), the visit check's limits and `TrackStore`.
 
-**Poor-HDOP spells** (`Hdop.PoorSpellsOnAStraightAndABend`: spells of HDOP 3 to 5 for 20, 40 and 60 s, on a straight and on a bend, in lap 2 and lap 5, 144 Tracker runs from scratch and on a stored track, seed sets 0 to 3): 44 to 48% of the spell readings were over HDOP 4 and dropped. Away from the spells (before a spell, and from 10 readings after it), the error on the line was 5.3 to 7.8 m at the 95th percentile. During a spell the distance on the line moves only on good readings and falls behind, by up to about 300 m at the end of a 60 s spell; at the first good reading after it, the way is credited at once (the gap rule, section 6.3). From the spell's start to 10 readings after it, Track Run's error averaged -0.3 to +0.4 m over the four seed sets and Run's (the odometer's) +23 to +26 m, and Track Run was never more than 4 m worse than Run. The error on the line at the end of the runs was 3.5 to 9.9 m at the 95th percentile.
+**Poor-HDOP spells** (`Hdop.PoorSpellsOnAStraightAndABend`: spells of HDOP 3 to 5 for 20, 40 and 60 s, on a straight and on a bend, in lap 2 and lap 5, 144 Tracker runs from scratch and on a stored track, seed sets 0 to 3): 45 to 48% of the spell readings were over HDOP 4 and dropped. Away from the spells (before a spell, and from 10 readings after it), the error on the line was 4.0 to 4.8 m at the 95th percentile. During a spell the distance on the line moves only on good readings and falls behind, by up to about 300 m at the end of a 60 s spell; at the first good reading after it, the way is credited at once (the gap rule, section 6.3). From the spell's start to 10 readings after it, Track Run's error averaged -0.7 to +1.2 m over the four seed sets and Run's (the odometer's) +23 to +25 m, and Track Run was never more than 8.7 m worse than Run. The error on the line at the end of the runs was 4.2 to 6.6 m at the 95th percentile.
 
 ## 10. Road and track in one run (`Session`)
 
@@ -484,8 +482,8 @@ The Session never takes a loop that is not a known track for a track by itself. 
 
 | Test | Result |
 |---|---|
-| `RoadTrackRoadOnAStoredTrack`: 4 km road, 6 laps and 4 x 400 m, 4 km home, noise 3 to 5 m, no input | Joined and left by itself; the line's error at most 11.1 m over about 4.2 km |
-| `RoadTrackRoadOnATrackNotStored`: the same on a track never stored, the lane set on arriving | GPS distance until the fit locks, then the line (error at most 6.3 m); stored as new |
+| `RoadTrackRoadOnAStoredTrack`: 4 km road, 6 laps and 4 x 400 m, 4 km home, noise 3 to 5 m, no input | Joined and left by itself; the line's error at most 8.2 m over about 4.2 km |
+| `RoadTrackRoadOnATrackNotStored`: the same on a track never stored, the lane set on arriving | GPS distance until the fit locks, then the line (error at most 11.3 m); stored as new |
 | `ALaneSetOnTheRoadJoinsTheStoredTrackThere`: a lane set on arriving at a stored track | That stored track, on the lane set, from there |
 | `NoLaneOnATrackIsTheRoadUntilAway`: "No lane" mid-lap, 2 more laps on the track, 400 m away and back | The road from the "No lane"; not joined again on the track; joined again on coming back |
 | `NoLaneAtStartIsTheRoad`: no lane, 4 laps of a track not stored | Never a track; the total is the GPS distance |
@@ -497,22 +495,22 @@ The Session never takes a loop that is not a known track for a track by itself. 
 | `APauseJustAfterArrivingStaysOutOfTheDistance`: a 5-minute pause 20 m onto a stored track | The pause adds nothing to the track |
 | `OneWildFixFarAwayChangesNothing`: one fix 5 km away just before a stored track | Joined and measured as without it |
 | `APauseOffTheTrackKeepsTheVisit`: paused, 60 m walked off and back | One visit; the walk adds nothing |
-| `LaneOnArrival`: a stored track last run in lane 3, and in lane 1 | Joined on the lane stored; lane 5 set after the notice stands from there; a runner in lane 8 on a track stored with lane 1 is measured on lane 1's line, 268 to 275 m short over 2.3 km (section 13) |
-| `TrackNotStoredInLane8WithGpsDistanceOver`: lane 8, GPS distance 12% over, the lane set on arriving | The over-read stays in what was measured before the fit locked; on the line, the line's error at most 6.9 m |
-| `NoLaneFromACarParkThenALaneOnTheTrack`: Start 100 m from a track, a jog onto it, the lane set, 6 laps | Joined where the lane was set; the line's error at most 4.8 m |
+| `LaneOnArrival`: a stored track last run in lane 3, and in lane 1 | Joined on the lane stored; lane 5 set after the notice stands from there; a runner in lane 8 on a track stored with lane 1 is measured on lane 1's line, 234 to 291 m short over 2.3 km on seed sets 0 to 3 (section 13) |
+| `TrackNotStoredInLane8WithGpsDistanceOver`: lane 8, GPS distance 12% over, the lane set on arriving | The over-read stays in what was measured before the fit locked; on the line, the line's error at most 3.1 m |
+| `NoLaneFromACarParkThenALaneOnTheTrack`: Start 100 m from a track, a jog onto it, the lane set, 6 laps | Joined where the lane was set; the line's error at most 3.4 m |
 
 **The mixed sweep** (`SessionSweep.MixedRuns`, `TRACKRUN_SESSION_RUNS`, `TRACKRUN_SESSION_SEED`): 35% road to a stored track and back (joined and left by itself), 25% road to a track not stored and back (the lane set on arriving), 20% track only (a lane at Start, stored or not), 20% road only with no lane (with a park loop, roundabout, car park or figure of eight in 70% of them). Lanes 1 to 8, noise 2 to 5 m, a day's offset up to 5 m, road 600 to 2,500 m each way at 2.8 to 4 m/s, 3 to 7 laps and 120 to 280 m more at 3.5 to 6 m/s. `LargeDailyOffsets` is the same with offsets up to 20 m.
 
 | 200 runs, seed sets 0 / 1 / 2 / 3 | Offsets to 5 m | Offsets to 20 m |
 |---|---|---|
 | Runs failed (false entries or exits, the line never or late, decreases) | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
-| The line's error over a visit, 95th percentile of its size | 9.4 / 10.4 / 8.4 / 9.1 m | 9.7 / 9.7 / 9.0 / 10.9 m |
-| The line starts, into a stored track's visit, median | 94 / 94 / 94 / 107 m | 98 / 99 / 95 / 98 m |
-| The line starts, into a visit to a track not stored, median | 492 / 524 / 495 / 507 m | 517 / 543 / 523 / 541 m |
-| Join placed from the true entry, median, 95th percentile | 0.0, 1.8 / 0.0, 1.3 / 0.0, 2.2 / 0.0, 1.2 s | 0.0, 30.6 / 0.0, 25.2 / 0.0, 29.7 / 0.0, 32.0 s |
-| Exit placed from the true exit, median, 95th percentile | 0.7, 2.5 / 0.5, 2.7 / 0.4, 1.9 / 0.6, 2.3 s | 0.5, 3.3 / 0.5, 3.4 / 0.4, 2.2 / 0.3, 2.6 s |
+| The line's error over a visit, 95th percentile of its size | 6.5 / 4.4 / 5.5 / 5.5 m | 6.0 / 5.7 / 5.7 / 5.2 m |
+| The line starts, into a stored track's visit, median | 90 / 95 / 101 / 104 m | 93 / 94 / 79 / 88 m |
+| The line starts, into a visit to a track not stored, median | 443 / 449 / 450 / 447 m | 449 / 453 / 446 / 447 m |
+| Join placed from the true entry, median, 95th percentile | 0.1, 0.9 / 0.0, 1.6 / 0.0, 2.0 / 0.0, 1.5 s | 0.0, 3.5 / 0.0, 2.2 / 0.1, 2.8 / 0.1, 6.4 s |
+| Exit placed from the true exit, median, 95th percentile | 4.2, 6.5 / 4.1, 6.2 / 4.3, 6.5 / 4.1, 6.5 s | 4.4, 6.4 / 3.9, 6.4 / 4.2, 5.9 / 4.3, 6.5 s |
 
-A stored track is noticed (`TrackJoined`) 7.0 s after the true entry at the median and 33 s at the 95th percentile with offsets up to 5 m (seed set 0); with offsets of 15 to 20 m, 23 s at the median. Road distance against the route's true length carries the generator's GPS distance over-read.
+A stored track is noticed (`TrackJoined`) 5.6 s after the true entry at the median and 9.5 s at the 95th percentile with offsets up to 5 m (seed set 0); with offsets of 15 to 20 m, 7.3 s at the median. Road distance against the route's true length carries the generator's GPS distance over-read.
 
 ## 11. Configuration
 
@@ -520,24 +518,21 @@ Every threshold the service can tune is in `Oval::Config`, so replayed traces ca
 
 | Field | Default | Meaning |
 |---|---|---|
-| `maxHdop` | 4.0 | Readings with a higher HDOP make no position decision. 44 to 48% of the readings in a spell of HDOP 3 to 5 exceed it (section 9). |
+| `maxHdop` | 4.0 | Readings with a higher HDOP make no position decision. 45 to 48% of the readings in a spell of HDOP 3 to 5 exceed it (section 9). |
 | `unknownHdop` | 1.5 | HDOP taken for a reading with none; the reference the weights are relative to |
 | `uereM` | 4 m | Metres of error per unit of HDOP |
 | `primeWindowMs` | 5 s | Pre-run fixes this recent are averaged to look up a stored track at Start |
-| `maxSpeedMps` | 12 m/s | A step of GPS distance faster than this is cut to it; also caps the filter's speed, the credit after a resume, and half of it widens the outlier gate per second |
+| `maxSpeedMps` | 12 m/s | A step of GPS distance faster than this is cut to it; also caps the way credited across a gap and to a pause |
 | `calSpacingM` | 3 m | Calibration point spacing; doubles when the buffer is thinned |
 | `calMovingMps` | 1 m/s | Calibration takes only readings taken moving on at least this (section 6.2) |
 | `calRejectLaps` | 3 | From this lap of coverage on, a fit that fails the checks rejects the track; before it, the fit waits for the next lap |
 | `calVisitLaps` | 3 | On a stored track the visit's fit locks only from this lap of coverage on; a fit that passes before is a check |
 | `fitRadiusMinM`, `fitRadiusMaxM` | 32.5, 39.75 m | Search range for R; a fit on its edge is rejected |
-| `maxShapeM` | 2.0 m | Noise-corrected shape mismatch limit; standard tracks' first fits at most 1.51 m (section 6.2) |
-| `maxScaleM` | 9 m | Robust residual scale limit; standard tracks' first fits at most 5.83 m |
+| `maxShapeM` | 2.0 m | Noise-corrected shape mismatch limit; standard tracks' first fits at most 0.83 m (section 6.2) |
+| `maxScaleM` | 9 m | Robust residual scale limit; standard tracks' first fits at most 1.28 m |
 | `minBinPoints` | 2 | Points needed in each twelfth of the fitted track |
-| `abAlpha`, `abBeta` | 0.5, 0.12 | Alpha-beta filter on the position along the line |
-| `outlierM` | 20 m | Outlier gate, widened by HDOP, plus half `maxSpeedMps` times the time since the last reading used |
-| `stillMps` | 0.5 m/s | Below this smoothed speed, progress waits; also the slowest a known track is joined at |
-| `maxCrossGapMs` | 10 s | Good readings further apart are a gap, bridged by the odometer; also the longest the runner is taken to have run on from the last reading to a pause |
-| `offTrackM` | 15 m | A third of it (5 m) from the runner's own line is "close to the line": where the runner was last on the track |
+| `stillMps` | 0.5 m/s | The slowest a known track is joined at |
+| `maxCrossGapMs` | 10 s | The last reading counted further back than this, across poor readings or none, is a gap, placed by the odometer the way the runner was last going |
 | `offLanesM` | 12 m | Off the track beyond the lanes; back within three quarters of it |
 | `offTrackReadings`, `offTrackMs`, `rejoinReadings` | 3, 30 s, 5 | Readings in a row to be off; time off to have left; readings in a row to be back |
 | `driftPerLapM` | 1.5 m | Drift tracking moves at most this a lap (section 6.3) |
@@ -548,10 +543,9 @@ Every threshold the service can tune is in `Oval::Config`, so replayed traces ca
 | `alignCondFrac` | 0.2 | The points face enough directions: roughly the first bend |
 | `alignHuberM` | 5 m | Down-weights readings far from the line while the offset settles |
 | `alignMaxOffsetM`, `alignMaxScaleM` | 35 m, 9 m | Beyond these the stored track is a wrong pick; the scale limit widens with HDOP |
-| `alignDirM` | 30 m | Running the track the other way round (net, against the model's direction): while a stored track is lined up, and on the line on any track |
 | `alignSigLo`, `alignSigHi` | 3.5, 5.5 standard errors | How much of each direction of the offset is used |
 | `visitAgreeHeadingDeg`, `visitAgreeRM`, `visitAgreeCentreM`, `visitAgreeScaleRatio` | 2 degrees, 1.0 m, 3 m, 1.25 | The visit agrees with the stored track: blend |
-| `visitReplaceHeadingDeg`, `visitReplaceRM`, `visitReplaceCentreM`, `visitReplaceScaleRatio` | 4 degrees, 2.0 m, 6 m, 1.5 | The visit clearly differs: replace. Changed tracks in the tests measured at least 2.71 m of R or 5.67 degrees (seed set 0). |
+| `visitReplaceHeadingDeg`, `visitReplaceRM`, `visitReplaceCentreM`, `visitReplaceScaleRatio` | 4 degrees, 2.0 m, 6 m, 1.5 | The visit clearly differs: replace. Changed tracks in the tests measured at least 2.63 m of R or 6.14 degrees (seed set 0). |
 | `joinMarginM` | 6 m | The join band beyond lane 8's outer edge (and 4 m more inside the kerb) |
 | `joinConfirmM` | 40 m | Path along a known track to join it |
 | `joinAlongFrac` | 0.7 | Moving along the track, not across it |
@@ -582,8 +576,8 @@ The host tests are in `Tests/Host/`; how to build and run them is in [README.md]
 
 `TraceGen` moves a runner along the measurement line of a lane on a standard track, or along any closed path for the non-standard shapes. You choose the track's centre, orientation and bend radius, the lane, the start point, the speed (steady or varying, slower on bends) and the clock start (which can wrap during the run). The runner can also stand, jog back and forth, take a detour, change lane (declared or not), set the lane with no move, pause, drop out, leave the track and rejoin further on, and run road routes (`beginAt`, `road`, `joinTrack`, `leaveToRoad`). Road-like shapes: a roundabout, a figure of eight, a car park perimeter, an out-and-back and a park loop.
 
-- **Positions** carry white noise per axis plus a random-walk drift, and an optional steady drift ramp. They are rounded to `float`, as the sensor gives them.
-- **HDOP.** By default (`HdopModel::Realistic`) log HDOP wanders as a first-order autoregressive process (standard deviation 0.2, time constant 2 minutes) round 0.96, clamped to 0.7 to 1.5; its root mean square is about 1.0. Spells of poor HDOP for 20 to 60 s can be random (`hdopSpellsPerHour`, HDOP 2 to 5, off by default) or scripted (`poorHdop`, in a range the script gives); a spell's HDOP wanders within its range. Both the normal wander and a spell's HDOP are given to 0.1. A reading's white noise is the noise figure times its HDOP, so each test's overall noise band is kept. Bad readings (`badFixProb`) report HDOP 6 to 10, given to 0.1. Other models: no HDOP at all, a fixed figure (`Steady`, reported as set) for tests whose thresholds were set without HDOP, and a figure in metres for version 1 traces.
+- **Positions** carry an error that wanders as a receiver's does: a first-order autoregressive process per axis (`posSigmaM`, time constant `posTauS`; `noisy()` gives half the noise figure and 90 s), with a little white noise on top (`whiteSigmaM`, 0.3 m at HDOP 1 in `noisy()`), a random-walk drift and an optional steady drift ramp. A runner standing still is reported where the last reading put them (`staticHold`), as a receiver holds a still position. Positions are rounded to `float`, as the sensor gives them.
+- **HDOP.** By default (`HdopModel::Realistic`) log HDOP wanders as a first-order autoregressive process (standard deviation 0.2, time constant 2 minutes) round 0.96, clamped to 0.7 to 1.5; its root mean square is about 1.0. Spells of poor HDOP for 20 to 60 s can be random (`hdopSpellsPerHour`, HDOP 2 to 5, off by default) or scripted (`poorHdop`, in a range the script gives); a spell's HDOP wanders within its range. Both the normal wander and a spell's HDOP are given to 0.1. A reading's position error (the wander and the white noise) is scaled by its HDOP, so each test's overall noise band is kept. Bad readings (`badFixProb`) report HDOP 6 to 10, given to 0.1. Other models: no HDOP at all, a fixed figure (`Steady`, reported as set) for tests whose thresholds were set without HDOP, and a figure in metres for version 1 traces.
 - **GPS distance** sums steps between the generator's own positions, with their own white jitter (`distJitterM`) and a scale factor (`distScale`), so over-read can be set apart from position noise. With the jitter `noisy()` gives (1.5 m), it reads about 12% over at running pace; summing the 3 to 5 m white noise of the positions instead would over-read by 40 to 100%.
 - **Truth.** Track distance as forward progress along the line actually run, and on Session routes, per reading, track or road, the true road distance, the GPS distance on the road and the station.
 
@@ -602,15 +596,7 @@ The track logic's own `float` maths (`atan2f`, `cosf` and the like) still differ
 
 ### 12.3 Seed sets
 
-`TRACKRUN_SEED_SET=1`, `2` or `3` moves every randomised test onto another set of draws; 0, the default, is the suite's own. Some tests have limits set on draws that pass on set 0, and fail on another set:
-
-| Seed set | Fails | Why |
-|---|---|---|
-| 2 | `Tracker.PauseMidRunCountsAsInRun` | The first reading after a resume moved the distance by 19.5 m, against a 12 m limit (section 13) |
-| 2 | `TrackerSweep.StoredTracksWithDailyOffsets`, `ReturnVisit.DailyOffsetsAndStartsRoundTheLap` | A stored track lined up with part of its offset left: the runner judged off its lanes for a spell (section 13) |
-| 3 | `NeighbourSweep.SessionEndsOnTheRightTrack` | One run of 20 keeps the neighbour as a use (section 13) |
-
-Seed set 1 passes.
+`TRACKRUN_SEED_SET=1`, `2` or `3` moves every randomised test onto another set of draws; 0, the default, is the suite's own. The default run passes on all four seed sets.
 
 ### 12.4 The sweeps
 
@@ -622,46 +608,48 @@ Seed set 1 passes.
 | `NeighbourSweep.TurnedNeighbourAt40And60m` | 300 a distance; `TRACKRUN_NEIGHBOUR_RUNS` | Section 7.2 |
 | `NeighbourSweep.SessionEndsOnTheRightTrack` | 20 | A warm-up track W 40 m from the main track M, turned 30 degrees, picked at Start: with W only stored the run is a new track, with both it ends on M |
 
-In the 200-run sweeps, seed sets 0 to 3: no Tracker sweep run failed, no standard track was rejected, and with no day's offset no runner was judged off the track. On a stored track with offsets up to 20 m, no right track was dropped and no direction was reversed; on seed set 2, 1 run of 200 was judged off the track (section 13).
+In the 200-run sweeps, seed sets 0 to 3: no Tracker sweep run failed, no standard track was rejected, and no runner was judged off the track, with no day's offset or with offsets up to 20 m. On a stored track with offsets up to 20 m, no right track was dropped.
 
 **At 5,000 runs**, seed sets 0 / 1 / 2 / 3:
 
 | | |
 |---|---|
-| Tracker: runs failed (the line late or never, a stored track dropped, a decrease) | 1 / 2 / 6 / 1 |
+| Tracker: runs failed (the line late or never, a stored track dropped, a decrease) | 0 / 0 / 0 / 0 |
 | Tracker: standard tracks rejected | 0 / 0 / 0 / 0 |
-| Tracker: runs judged off the track at some point | 3 / 2 / 5 / 1 |
-| Tracker: error after the line, 95th percentile | 9.0 / 9.1 / 9.1 / 9.0 m |
-| Stored tracks with offsets to 20 m: right tracks dropped as wrong picks | 1 / 1 / 0 / 1 |
-| Stored tracks with offsets to 20 m: runs judged off the track at some point | 8 / 15 / 12 / 12 |
-| Stored tracks with offsets to 20 m: offset error when lined up, 95th percentile | 3.3 / 3.3 / 3.4 / 3.3 m |
-| Stored tracks with offsets to 20 m: error after the line, 95th percentile | 9.7 / 9.8 / 9.9 / 9.6 m |
-| Mixed runs, offsets to 5 m: runs failed | 12 / 10 / 9 / 13 |
-| Mixed runs, offsets to 20 m: runs failed | 13 / 10 / 13 / 8 |
-| Neighbours: dropped after measuring on their line, of 5,000 at 40 m / at 60 m | 1,231 / 1,256 / 1,270 / 1,298; 340 / 301 / 334 / 315 |
+| Tracker: runs judged off the track at some point | 4 / 1 / 1 / 3 |
+| Tracker: error after the line, 95th percentile | 5.3 / 5.3 / 5.3 / 5.2 m |
+| Stored tracks with offsets to 20 m: right tracks dropped as wrong picks | 0 / 0 / 0 / 0 |
+| Stored tracks with offsets to 20 m: runs judged off the track at some point | 2 / 1 / 4 / 1 |
+| Stored tracks with offsets to 20 m: offset error when lined up, 95th percentile | 2.5 / 2.4 / 2.5 / 2.4 m |
+| Stored tracks with offsets to 20 m: error after the line, 95th percentile | 5.1 / 5.1 / 5.1 / 5.1 m |
+| Mixed runs, offsets to 5 m: runs failed | 1 / 1 / 0 / 2 |
+| Mixed runs, offsets to 20 m: runs failed | 1 / 0 / 3 / 0 |
+| Neighbours: dropped after measuring on their line, of 5,000 at 40 m / at 60 m | 1,230 / 1,275 / 1,243 / 1,302; 352 / 323 / 366 / 337 |
 
-Most failed mixed runs started the line late (after more than the sweep allows into the visit); a few had a false entry or exit. No sweep at any size had a decrease of the total. Every neighbour was dropped.
+Of the 8 failed mixed runs, 5, on a stored track, had a false entry and a false exit and never measured on the line; 3 started the line late (after more than the sweep allows into the visit). No sweep at any size had a decrease of the total. Every neighbour was dropped.
 
 **Limits set on 200 runs.** The sweeps' limits are set on their default size, and at 5,000 runs their tails go beyond some of them on every seed set:
 
-- `TrackerSweep.TwoHundredRandomisedRuns`: the worst final error, limit 20 m (20.9 to 24.4 m); the worst error on the line, limit 40 m, on seed sets 0 and 2 (43.6 m and 49.8 m); and the counts of failed runs and of runs judged off the track, limit 0 (above).
-- `TrackerSweep.StoredTracksWithDailyOffsets`: the worst error on the line, limit 50 m (56 to 193 m); the worst final error, limit 22 m (22.6 to 40.3 m); and the counts of failed runs, right tracks dropped and runs judged off the track, limit 0 (above).
+- `TrackerSweep.TwoHundredRandomisedRuns`: the worst error on the line, limit 40 m (56 to 171 m); the worst final error, limit 20 m, on seed set 3 (132.5 m); and the count of runs judged off the track, limit 0 (above).
+- `TrackerSweep.StoredTracksWithDailyOffsets`: the worst error on the line, limit 50 m (56 to 160 m); the worst final error, limit 22 m, on seed set 0 (153.6 m); and the count of runs judged off the track, limit 0 (above).
 - `SessionSweep.MixedRuns` and `LargeDailyOffsets`: the count of failed runs, limit 0 (above).
 
 `NeighbourSweep.TurnedNeighbourAt40And60m` stays within its limits at 5,000 runs.
 
 ### 12.5 The Targets suite and the golden file
 
-**Targets** are goals the track logic does not meet yet, with their thresholds kept. They run and print their figures, outside the default run: `TRACKRUN_TARGETS=1 ctest --test-dir Tests/Host/build -C Release -L targets -V`, or `trackrun-host-tests --gtest_filter=Targets.*`. Figures from seed set 0:
+**Targets** are goals for the track logic, with their thresholds kept; most are not met. They run and print their figures, outside the default run: `TRACKRUN_TARGETS=1 ctest --test-dir Tests/Host/build -C Release -L targets -V`, or `trackrun-host-tests --gtest_filter=Targets.*`. Figures from seed set 0:
 
 | Target | Where it stands |
 |---|---|
-| `CalibrationRadiusWithin0_5mAtLock` (and `WithoutDrift`) | 76 of 200 runs 0.5 m or more out with drift (95th percentile 1.10 m), 66 of 200 without (0.99 m) |
-| `CalibrationHeadingWithin1DegreeAtLock` (and `WithoutDrift`) | 95th percentile 1.55 degrees with drift, 1.47 without |
-| `ErrorAfterTheLineStoredModelWithin5mAt3mNoise` | 95th percentile 6.8 m |
-| `ErrorAfterTheLineFromScratchWithin5mAt3mNoise` | 95th percentile 8.0 m |
+| `CalibrationRadiusWithin0_5mAtLock` (and `WithoutDrift`) | 89 of 200 runs 0.5 m or more out with drift (95th percentile 1.32 m), 83 of 200 without (1.18 m) |
+| `CalibrationHeadingWithin1DegreeAtLock` (and `WithoutDrift`) | 95th percentile 1.86 degrees with drift, 1.60 without |
+| `ErrorAfterTheLineStoredModelWithin5mAt3mNoise` | Met: 95th percentile 4.1 m (4.0 to 4.1 m on seed sets 0 to 3) |
+| `ErrorAfterTheLineFromScratchWithin5mAt3mNoise` | Met at the limit: 95th percentile 4.4 m (4.1 to 5.0 m on seed sets 0 to 3, 4.999 m on seed set 3) |
 
-**The golden file.** `Hdop.NoHdopAtAllMatchesGolden` runs three scenarios with no HDOP (a Tracker from scratch with a pause and a lane change; a Tracker on a stored track with a day's offset and a move of four lanes the runner sets; a Session from the road onto a track, a lane set there, five laps and away) and compares every event and segment change, where the line started, and the distances at every third reading with `Tests/Host/data/hdop_unknown_golden.txt` (771 lines). Indices, event types, modes, segments and stages must match exactly, metres within 1 mm and times within 1 ms: the C libraries' `float` maths differs in the last digit between Windows' UCRT and glibc. It runs on seed set 0 only.
+The two error-after-the-line targets are met on seed sets 0 to 3. They stay targets while the error from scratch sits at the limit.
+
+**The golden file.** `Hdop.NoHdopAtAllMatchesGolden` runs three scenarios with no HDOP (a Tracker from scratch with a pause and a lane change; a Tracker on a stored track with a day's offset and a move of four lanes the runner sets; a Session from the road onto a track, a lane set there, five laps and away) and compares every event and segment change, where the line started, and the distances at every third reading with `Tests/Host/data/hdop_unknown_golden.txt` (770 lines). Indices, event types, modes, segments and stages must match exactly, metres within 1 mm and times within 1 ms: the C libraries' `float` maths differs in the last digit between Windows' UCRT and glibc. It runs on seed set 0 only.
 
 ### 12.6 The rule for changes
 
@@ -669,47 +657,46 @@ A change to the distance, calibration or segment logic needs the default run on 
 
 ## 13. Known limits
 
-From the synthetic tests. Noise figures are white noise per axis at HDOP 1.
+From the synthetic tests. A noise figure is what a test passes to `noisy()`: a wandering position error of half that size per axis at HDOP 1, with 0.3 m of white noise on top (section 12.1).
 
 **GPS distance**
 
-- **The distance before the line is GPS distance**, with whatever error GPS distance has: the generator models it reading about 12% over at running pace. On a track not stored that is the first lap or more (the line starts 492 to 524 m into the visit at the median in the mixed sweeps, and up to about 1.4 km in the 5,000-run sweeps); on a stored track, the 100 to 350 m of lining up. Nothing measured there is corrected later. In `ReturnVisit.WrongPickOfANearbyTrack`, where the line on the visit's own fit started after 470 to 910 m, the final total was 40 to 96 m over the distance run.
+- **The distance before the line is GPS distance**, with whatever error GPS distance has: the generator models it reading about 12% over at running pace. On a track not stored that is the first lap or more (the line starts 443 to 453 m into the visit at the median in the mixed sweeps, and up to about 1.4 km (1,388 m) in the 5,000-run sweeps); on a stored track, the 100 to 350 m of lining up. Nothing measured there is corrected later. In `ReturnVisit.WrongPickOfANearbyTrack`, where the line on the visit's own fit started after 460 to 515 m, the final total was 29 to 53 m over the distance run (seed sets 0 to 3).
 - **A track that is not standard** is measured by GPS distance throughout.
 - **A pause inside a dropout.** With the kernel's distance staying put through a dropout, the way run between a resume and a second pause in the same dropout comes as one step at the next fix, shared by active time over a span that includes the second pause: in `Tracker.ASecondPauseBeforeTheLineRestartsCreditsTheRunBetweenOnce` run that way (30 s pauses, 54 m and 36 m run in the dropout), about 50 m of the 90 m was not credited at the median. With the distance counting on through the dropout it is credited. The way run between a dropout's start and a pause inside it is not credited: the pause credits the odometer only to the last reading, and the kernel's distance adds the way at the next fix, while paused or in a step the resume shares out. Run, which leaves out what the distance adds while paused, does not count it either. In a synthetic run on the simulator and on a watch (a pause 15 s into a dropout, the fix back in the pause), about 70 m was not credited.
 
 **On the line**
 
-- **A resume anchors on a single reading.** The first reading on the track after a resume sets where the line runs on from, so its GPS noise moves the distance by as much as it is off along the line: by -6.6 to +2.5 m in `Tracker.PauseMidRunCountsAsInRun` on seed set 0 (3 m noise), and by 19.5 m in one run on seed set 2.
-- **R within 0.5 m at lock** is not reached in 76 of 200 runs with drift (section 12.5). The calibration rests on one fit, normally after one lap of coverage, and R rests on where the straights end. An R error of 0.5 m adds about 0.3 m to the error on the line, 1.0 m about 1.2 m (section 6.5).
-- **The centre is only as good as the GPS over the lap the calibration rests on**: with drift, up to 3.5 m from the true track in `Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` (seed set 0). Drift tracking then follows the trace.
-- **Error after the line within 5 m (95th percentile) at 3 m noise** is not reached: 6.8 m on a stored model, 8.0 m from scratch, accumulated over 8 laps.
+- **R within 0.5 m at lock** is not reached in 89 of 200 runs with drift (section 12.5). The calibration rests on one fit, normally after one lap of coverage, and R rests on where the straights end. An R error of 0.5 m adds about 0.4 m to the error on the line, 1.0 m about 1.3 m (section 6.5).
+- **The centre is only as good as the GPS over the lap the calibration rests on**: with drift, up to 6.8 m from the true track in `Calibrator.AccuracyAcrossNoiseHeadingsAndRadii` (seed set 0). Drift tracking then follows the trace.
+- **Error after the line within 5 m (95th percentile) at 3 m noise** is met at the limit: 4.0 to 4.1 m on a stored model and 4.1 to 5.0 m from scratch over seed sets 0 to 3 (4.999 m on seed set 3), accumulated over 8 laps.
 - **A lane change set on a bend** is counted on the new line from the moment it is set, before the runner has moved across.
-- **A short cut across the infield** (under 30 s off the track) is credited as far as the runner's speed would have taken them on the track, so as not to lose distance to a false alarm.
-- **A dropout of over about 270 m on the line** with the kernel's distance staying put through it is placed a lap out: the chord the odometer adds at the next fix is short across the track whichever lap the runner is on, so the reading is unwrapped next to the wrong lap, and the lap is lost (331 m short in a 280 m dropout on a new track, 406 m in a 300 m one on a stored track). `Tracker.ALongGpsDropoutRunningOnIsNotTurningRound` runs 215 to 265 m. With the distance counting on through the dropout it is placed right.
+- **A short cut across the infield** (back on before `hasLeft()`) is credited as the way along the track, up to the odometer's distance over the spell, so as not to lose distance to a false alarm.
+- **Leaving is placed late.** The runner left at the last reading counted on the line, and readings up to `offLanesM` (12 m) beyond the lanes still count, so the track segment ends about 4 s after the true exit (4.2 s at the median and 6.5 s at the 95th percentile in the 5,000-run mixed sweeps). The metres run across the outer lanes count as track, not road; the total is the same.
+- **A dropout of over about 270 m on the line** with the kernel's distance staying put through it is placed a lap out: the chord the odometer adds at the next fix is short across the track whichever lap the runner is on, so the reading is taken on the wrong lap, and the lap is lost. `Tracker.ALongGpsDropoutRunningOnIsNotTurningRound` runs 215 to 265 m. With the distance counting on through the dropout it is placed right.
 - **A long spell of HDOP over 4** holds the distance on the line, as a dropout does: up to about 300 m behind at the end of a 60 s spell; the way is credited at the first good reading after it, placed by the odometer over the spell.
 - **A rest through a long spell of HDOP over 4 counts as Run counts it.** The kernel's distance still has a fix through such a spell, and sums its positions' noise while the runner stands. The line credits no more than that, but past half a lap of it the first good reading after the spell is placed a lap on, and about a lap is credited, as Run credits it. In synthetic traces with the distance's jitter at 1.5 m a reading (the tests' default), a 90 s rest at HDOP 4.5 to 6 added no lap and a 150 s rest a lap in every run, the kernel's distance having over-read by about 400 m; at 0.4 m of jitter, a 300 s rest added none and a 600 s rest a lap in every run.
-- **A turn just before or inside a long gap can be missed.** The gap's turn test (section 6.3) needs the reading after the gap to fit the way back clearly better than the way on. A runner who turns round a few seconds before a 60 s gap, or inside a long spell of HDOP over 4, can be placed on the way on instead, and the way back is not credited: in synthetic traces, over a poor spell Track Run was 70 to 200 m short where Run (counting the poor readings' positions) was 45 to 90 m over, and over a 60 s dropout Track Run was 185 to 200 m short where Run (the chord) was 130 to 155 m short.
+- **A turn inside a long gap is missed.** The reading after the gap is placed the way the runner was last going, so a runner who turns round inside a dropout or a long spell of HDOP over 4 is placed on the way on, and the way back is not credited. A turn before the gap is caught by the steps back before it.
 
 **Stored tracks**
 
-- **A stored track lined up with a few metres of offset left** can leave the runner judged off its lanes for a spell, mostly in lanes 1, 7 and 8 at over 4 m noise: the distance holds while off, and the rejoin allowance (section 6.3) then credits the way only as far as the speed before would have gone. In the 5,000-run sweeps with offsets up to 20 m, 8 to 15 runs a seed set were judged off the track at some point. The error on the line reached up to 193 m while a runner was judged off, and the worst final error was 40 m. On seed set 2, one 200-run sweep run lined up with 1.0 m and 0.6 m of a 6.9 m and -1.1 m offset and fell 117 m behind before it caught up, and one `ReturnVisit` run (20 m offset) was 185 m from the truth.
+- **A stored track lined up with a few metres of offset left** can leave the runner judged off its lanes for a spell, mostly in lane 8 at over 4 m noise: the distance holds while off, and the rejoin (section 6.3) then credits the way no further than the odometer's distance over the spell. In the 5,000-run sweeps with offsets up to 20 m, 1 to 4 runs a seed set were judged off the track at some point. The error on the line reached up to 160 m, and the worst final error was 154 m.
 - **A day's offset in the undecided band** (3.5 to 5.5 standard errors) is applied in part while lining up; drift tracking finishes it at 1.5 m a lap.
-- **A right track dropped as a wrong pick**: 0 or 1 in 5,000 runs a seed set, at the noisy end. Its distance from then on is GPS distance until the line starts on the visit's own fit.
-- **A wrongly picked stored track measured on its line until it is dropped** has that stretch made up to GPS distance (section 7.2): 77 to 87 runs in 300 for a neighbour 40 m away, 337 to 351 m measured on the wrong line on average.
-- **Store outcomes at the edges.** In `NeighbourSweep.SessionEndsOnTheRightTrack` (20 runs a seed set), one run on seed set 3, with only the neighbour stored, keeps the neighbour: it is touched as used (Unchanged), no new track is saved, and the total is 260 m over the distance run.
+- **A right track dropped as a wrong pick**: none in 5,000 runs on seed sets 0 to 3. A track dropped so is measured by GPS distance until the line starts on the visit's own fit.
+- **A wrongly picked stored track measured on its line until it is dropped** has that stretch made up to GPS distance (section 7.2): 73 to 80 runs in 300 for a neighbour 40 m away, 281 to 304 m measured on the wrong line on average.
 
 **Road and track**
 
-- **A join is known late:** about 7 s at the median after the runner comes onto a stored track, 33 s at the 95th percentile, longer with a large day's offset (23 s at the median at 15 to 20 m). Segment changes are timed at the entry all the same; with offsets up to 20 m the join is placed 25 to 32 s from the true entry at the 95th percentile.
+- **A join is known late:** about 5.6 s at the median after the runner comes onto a stored track, 9.5 s at the 95th percentile, longer with a large day's offset (7.3 s at the median at 15 to 20 m). Segment changes are timed at the entry all the same; with offsets up to 20 m the join is placed 2.2 to 6.4 s from the true entry at the 95th percentile.
 - **A join noticed after a pause is placed at the resume.** The search for where the runner came onto the track stops at a pause, and at ring points more than `kJoinGapMs` (20 s) apart (a GPS outage), so a runner who paused on the way onto the track joins it from the first point after the pause.
-- **A stored lane far from the runner's.** A track joined by itself takes the lane last run there. A runner on another lane stays on the track, and is measured on the lane taken until they set theirs: in lane 8 on a track stored with lane 1, 268 to 275 m short over 2.3 km (`Session.LaneOnArrival`). Their leaving is placed at the first reading off, since no reading is close to the line of the lane taken.
+- **A stored lane far from the runner's.** A track joined by itself takes the lane last run there. A runner on another lane stays on the track, and is measured on the lane taken until they set theirs: in lane 8 on a track stored with lane 1, 234 to 291 m short over 2.3 km (`Session.LaneOnArrival`). Their leaving is placed at the last reading counted on the line, as for any runner (section 6.3).
 - **A lane set on the road** joins at the press: the line starts at the first reading on the track once the model is ready.
 - **The replay's cost falls in one reading**: a join the Session notices replays the readings since the runner came onto the track, with the calibrator's fits. `NeighbourSweep.UpdateTiming` (`TRACKRUN_BENCH=1`, Release) times it on the PC.
 
 **The noisy end**
 
 - **Noise beyond about 5 m an axis**, or day offsets of 10 to 20 m that drift tracking cannot follow, give a failed run in a few in 5,000 (section 12.4).
-- **The sweeps' limits are set on 200 runs.** At 5,000 runs the tails of `TrackerSweep.TwoHundredRandomisedRuns`, `TrackerSweep.StoredTracksWithDailyOffsets` and the two `SessionSweep` tests go beyond some of them on every seed set: the worst errors on the line and at the end, and the counts of failed runs and runs judged off the track that must be zero (section 12.4).
+- **The sweeps' limits are set on 200 runs.** At 5,000 runs the tails of `TrackerSweep.TwoHundredRandomisedRuns`, `TrackerSweep.StoredTracksWithDailyOffsets` and the two `SessionSweep` tests go beyond some of them on every seed set: the worst error on the line on every set, the worst final error on some, and the counts of failed runs and runs judged off the track that must be zero (section 12.4).
 - **`uereM` and the link between HDOP and noise** are assumptions of the app and of the generator (noise is the noise figure times HDOP); recorded traces in format version 2 carry the HDOP to check them.
 - **Version 1 traces** are converted assuming their figure was metres.
 

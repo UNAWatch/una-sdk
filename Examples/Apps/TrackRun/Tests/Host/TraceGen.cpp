@@ -24,7 +24,7 @@ double laneOffset(uint8_t lane)
 // The realistic HDOP's slow wander: log HDOP is a first-order autoregressive
 // process (standard deviation 0.2, time constant 2 minutes) around 0.96,
 // clamped to 0.7 to 1.5 and given to 0.1 as receivers do. Its root mean
-// square is then 1.0 (within 0.01), so the white noise, posSigmaM times HDOP,
+// square is then 1.0 (within 0.01), so the position noise, scaled by the HDOP,
 // keeps each test's overall noise band.
 constexpr double kHdopCentre = 0.96;
 constexpr double kHdopLogSd  = 0.2;
@@ -304,13 +304,41 @@ void Generator::emitSample()
 
     Oval::Sample s;
     s.tMs = msAt(mSimS);
+    // Any way moved since the last sample, reported or not (a dropout, a
+    // bad fix), lets go of a held position.
+    if (!mHaveTrue || w.x != mTrueX || w.y != mTrueY) {
+        mHaveRep = false;
+    }
     if (!mDropout) {
         const double bx = bad ? gauss(mNoise.badFixSigmaM) : 0.0;
         const double by = bad ? gauss(mNoise.badFixSigmaM) : 0.0;
         const double sx = (mStarted ? mNoise.shiftEastM : 0.0) + rampX;
         const double sy = (mStarted ? mNoise.shiftNorthM : 0.0) + rampY;
-        const Oval::Vec2 rep{static_cast<float>(w.x + mDriftX + gauss(mNoise.posSigmaM) * k + bx + sx),
-                             static_cast<float>(w.y + mDriftY + gauss(mNoise.posSigmaM) * k + by + sy)};
+        // The position noise at HDOP 1: drawn afresh each reading, or a
+        // wander carried on over the time since the last fix.
+        if (mNoise.posTauS > 0.0f && mHavePosErr) {
+            const double a = PortableMath::exp(-std::max(mSimS - mPosErrLastS, 0.0) / mNoise.posTauS);
+            const double e = std::sqrt(1.0 - a * a);
+            mPosErrX = a * mPosErrX + e * gauss(mNoise.posSigmaM);
+            mPosErrY = a * mPosErrY + e * gauss(mNoise.posSigmaM);
+        } else {
+            mPosErrX = gauss(mNoise.posSigmaM);
+            mPosErrY = gauss(mNoise.posSigmaM);
+        }
+        mHavePosErr  = true;
+        mPosErrLastS = mSimS;
+        const double wx = mNoise.whiteSigmaM > 0.0f ? gauss(mNoise.whiteSigmaM) : 0.0;
+        const double wy = mNoise.whiteSigmaM > 0.0f ? gauss(mNoise.whiteSigmaM) : 0.0;
+        Oval::Vec2 rep{static_cast<float>(w.x + mDriftX + (mPosErrX + wx) * k + bx + sx),
+                       static_cast<float>(w.y + mDriftY + (mPosErrY + wy) * k + by + sy)};
+        // Standing still since the last good reading: held there.
+        if (mNoise.staticHold && mHaveRep && !bad) {
+            rep = mLastRep;
+        }
+        if (!bad) {
+            mLastRep = rep;
+            mHaveRep = true;
+        }
         double lat = 0.0, lon = 0.0;
         mFrame.toLatLon(rep, lat, lon);
         if (mNoise.floatCoords) {
@@ -371,8 +399,11 @@ void Generator::emitSample()
     mOut.samples.push_back(s);
     mOut.altM.push_back(s.altM);
     mOut.pausedAt.push_back(mPaused ? 1 : 0);
-    mOut.offsetE.push_back(static_cast<float>(mDriftX + rampX + (mStarted ? mNoise.shiftEastM : 0.0)));
-    mOut.offsetN.push_back(static_cast<float>(mDriftY + rampY + (mStarted ? mNoise.shiftNorthM : 0.0)));
+    // A wandering position error is part of the slow error; white noise is not.
+    const double wanderX = mNoise.posTauS > 0.0f ? mPosErrX * k : 0.0;
+    const double wanderY = mNoise.posTauS > 0.0f ? mPosErrY * k : 0.0;
+    mOut.offsetE.push_back(static_cast<float>(mDriftX + rampX + wanderX + (mStarted ? mNoise.shiftEastM : 0.0)));
+    mOut.offsetN.push_back(static_cast<float>(mDriftY + rampY + wanderY + (mStarted ? mNoise.shiftNorthM : 0.0)));
     mOut.truePhysM.push_back(mPhys);
     mOut.onTrack.push_back(mOnRoad ? 0 : 1);
     mOut.trueRoadM.push_back(mRoadM);

@@ -65,18 +65,25 @@ enum class HdopModel : uint8_t {
     Realistic, // a slow wander over 0.7 to 1.5 (root mean square 1.0), with
                // occasional spells of 2 to 5
     Steady,    // hdopSteady throughout
-    Unknown,   // no HDOP (-1), and the white noise is posSigmaM throughout
+    Unknown,   // no HDOP (-1), and the position noise is unscaled
     MetresAccuracy, // an accuracy figure in metres (metresAccBaseM + |N(0, metresAccJitterM)|
                // metres, unrelated to the noise) as HDOP: divided by 4, as a version
-               // 1 trace is read. The white noise is posSigmaM throughout.
+               // 1 trace is read. The position noise is unscaled.
 };
 
 struct Noise {
-    // White noise per axis on reported positions, at HDOP 1. A reading's white
-    // noise is this times its HDOP, so poor-HDOP spells really are noisier.
-    // The realistic HDOP's root mean square over its normal range is 1.0, so
-    // a run's overall noise is still about this.
+    // Noise per axis on reported positions, at HDOP 1. A reading's noise is
+    // this times its HDOP, so poor-HDOP spells really are noisier. The
+    // realistic HDOP's root mean square over its normal range is 1.0, so a
+    // run's overall noise is still about this.
     float    posSigmaM      = 0.0f;
+    float    posTauS        = 0.0f;  // its time constant: 0 draws it afresh each reading (white
+                                     // noise); above 0 it wanders (first-order autoregressive),
+                                     // as a receiver's filtered position does
+    float    whiteSigmaM    = 0.0f;  // white noise per axis at HDOP 1, on top
+    bool     staticHold     = false; // a runner standing still is reported where the
+                                     // last reading put them, as a receiver holds its
+                                     // position when still (the draws are made as ever)
     float    driftStepM     = 0.0f;  // random-walk drift, step per axis per reading
     float    distJitterM    = 0.0f;  // white noise per axis on the positions GPS distance sums
                                      // (not scaled by HDOP: it stands for the kernel's own
@@ -159,8 +166,11 @@ struct Trace {
                                          // (active, on the track), past the furthest point
                                          // reached, so going back and forth adds nothing
     std::vector<uint8_t>  pausedAt;      // per sample
-    std::vector<float>    offsetE;       // per sample: the slow GPS error (drift and
-    std::vector<float>    offsetN;       // shift, without white noise), east and north
+    std::vector<float>    offsetE;       // per sample: the slow GPS error (drift, shift and a
+    std::vector<float>    offsetN;       // wandering position error, without white noise),
+                                         // east and north. The error process at the sample,
+                                         // not the reading's own error: a held reading
+                                         // (staticHold) repeats an earlier one
     double movedM   = 0.0;               // metres moved along lane lines after Start
     double gpsDistM = 0.0;               // GPS distance added after Start
 
@@ -293,6 +303,10 @@ private:
 
     // Noise state
     double mDriftX = 0.0, mDriftY = 0.0;
+    bool   mHavePosErr = false;               // the position noise (posSigmaM), wandering
+    double mPosErrX = 0.0, mPosErrY = 0.0, mPosErrLastS = 0.0;
+    bool   mHaveRep = false;                  // the last reported position (staticHold)
+    Oval::Vec2 mLastRep{0.0f, 0.0f};
     bool   mHaveHdop = false;
     double mHdopX = 0.0, mHdopLastS = 0.0;   // the slow wander (log HDOP)
     double mSpellLeftS = 0.0, mSpellH = 0.0; // a random spell: time left, HDOP now

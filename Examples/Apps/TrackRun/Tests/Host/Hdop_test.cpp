@@ -381,12 +381,18 @@ TEST(Hdop, GeneratorHdopIsRealistic)
 // spells really are noisier.
 TEST(Hdop, GeneratorNoiseFollowsTheHdop)
 {
-    // Standing still with no drift: every reading's error is its white noise.
+    // Standing still with no drift, the noise drawn afresh each reading (no
+    // wander) and not held: every reading's error is its white noise.
     TraceGen::Track track;
+    TraceGen::Noise white = noisy(3.0f, 0.0f);
+    white.posSigmaM   = 3.0f;
+    white.posTauS     = 0.0f;
+    white.whiteSigmaM = 0.0f;
+    white.staticHold  = false;
     double sq[2] = {0.0, 0.0}, hsq[2] = {0.0, 0.0};
     size_t cnt[2] = {0, 0};
     for (uint32_t seed = 1; seed <= 10; ++seed) {
-        TraceGen::Generator g(track, noisy(3.0f, 0.0f), seed);
+        TraceGen::Generator g(track, white, seed);
         g.begin(0.0f, 1);
         g.stand(120.0);
         g.poorHdop(true, 3.0f, 5.0f);
