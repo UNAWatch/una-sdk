@@ -126,6 +126,15 @@ namespace CustomMessage {
         {}
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(AlarmList) <= 256, "AlarmList must fit a message block");
+    static_assert(sizeof(ActivatedAlarm) <= 256, "ActivatedAlarm must fit a message block");
+    static_assert(sizeof(AlarmActivateEffect) <= 256, "AlarmActivateEffect must fit a message block");
+    static_assert(sizeof(AlarmStop) <= 256, "AlarmStop must fit a message block");
+    static_assert(sizeof(AlarmStopAll) <= 256, "AlarmStopAll must fit a message block");
+    static_assert(sizeof(AlarmSnooze) <= 256, "AlarmSnooze must fit a message block");
+    static_assert(sizeof(AlarmSnoozeAll) <= 256, "AlarmSnoozeAll must fit a message block");
 
 } // namespace CustomMessage
 

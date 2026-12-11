@@ -260,6 +260,20 @@ namespace CustomMessage {
         }
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(HRValues) <= 256, "HRValues must fit a message block");
+    static_assert(sizeof(LocationValues) <= 256, "LocationValues must fit a message block");
+    static_assert(sizeof(ElevationValues) <= 256, "ElevationValues must fit a message block");
+    static_assert(sizeof(AccelerometerValues) <= 256, "AccelerometerValues must fit a message block");
+    static_assert(sizeof(StepCounterValues) <= 256, "StepCounterValues must fit a message block");
+    static_assert(sizeof(FloorsValues) <= 256, "FloorsValues must fit a message block");
+    static_assert(sizeof(CompassValues) <= 256, "CompassValues must fit a message block");
+    static_assert(sizeof(StatsValues) <= 256, "StatsValues must fit a message block");
+    static_assert(sizeof(RtcValues) <= 256, "RtcValues must fit a message block");
+    static_assert(sizeof(BatteryValues) <= 256, "BatteryValues must fit a message block");
+    static_assert(sizeof(PressureValues) <= 256, "PressureValues must fit a message block");
+
 } // namespace CustomMessage
 
 #pragma pack(pop)

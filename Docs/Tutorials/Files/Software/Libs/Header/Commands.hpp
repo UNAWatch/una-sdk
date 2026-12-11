@@ -131,6 +131,12 @@ namespace CustomMessage {
         }
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(GetSettings) <= 256, "GetSettings must fit a message block");
+    static_assert(sizeof(SetSettings) <= 256, "SetSettings must fit a message block");
+    static_assert(sizeof(SettingsValues) <= 256, "SettingsValues must fit a message block");
+
 } // namespace CustomMessage
 
 #pragma pack(pop)

@@ -39,14 +39,23 @@ echo "=== simulator: headless smoke run (3 s) ==="
 
 echo "=== assets: regenerate and compare with the committed files ==="
 # A plain content comparison rather than git status: inside a container the
-# checkout's .git may point at a path that only exists on the host.
+# checkout's .git may point at a path that only exists on the host. The
+# generator writes in place, because lv_font_conv records its output path in
+# each font; the committed files are put back however the script ends.
+assets="$here/../assets"
 snapshot="$(mktemp -d)"
-cp -r "$here/../assets/fonts" "$here/../assets/images" "$snapshot/"
-( cd "$here/../assets" && python3 gen_assets.py >/dev/null )
-if diff -rq "$snapshot/fonts" "$here/../assets/fonts" && diff -rq "$snapshot/images" "$here/../assets/images"; then
+trap 'rm -rf "$snapshot"' EXIT
+cp -a "$assets/fonts" "$assets/images" "$snapshot/"
+restore() {
+    rm -rf "$assets/fonts" "$assets/images"
+    cp -a "$snapshot/fonts" "$snapshot/images" "$assets/"
+    rm -rf "$snapshot"
+}
+trap restore EXIT
+( cd "$assets" && python3 gen_assets.py >/dev/null )
+if diff -rq "$snapshot/fonts" "$assets/fonts" && diff -rq "$snapshot/images" "$assets/images"; then
     echo "generator output matches the committed assets"
 else
     echo "generator output DIFFERS from the committed assets (see above)"
     exit 1
 fi
-rm -rf "$snapshot"

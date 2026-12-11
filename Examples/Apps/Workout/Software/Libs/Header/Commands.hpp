@@ -259,6 +259,25 @@ namespace CustomMessage {
         ManualLap() : SDK::MessageBase(MANUAL_LAP) {}
     };
 
+    // The kernel's largest message pool block is 256 bytes: a larger
+    // message can't be allocated, so send_msg() would fail.
+    static_assert(sizeof(SettingsUpd) <= 256, "SettingsUpd must fit a message block");
+    static_assert(sizeof(Time) <= 256, "Time must fit a message block");
+    static_assert(sizeof(Battery) <= 256, "Battery must fit a message block");
+    static_assert(sizeof(TrackStateUpd) <= 256, "TrackStateUpd must fit a message block");
+    static_assert(sizeof(TrackStartFailed) <= 256, "TrackStartFailed must fit a message block");
+    static_assert(sizeof(SettingsSaveFailed) <= 256, "SettingsSaveFailed must fit a message block");
+    static_assert(sizeof(TrackSaveResult) <= 256, "TrackSaveResult must fit a message block");
+    static_assert(sizeof(TrackDataUpd) <= 256, "TrackDataUpd must fit a message block");
+    static_assert(sizeof(LapEnded) <= 256, "LapEnded must fit a message block");
+    static_assert(sizeof(Summary) <= 256, "Summary must fit a message block");
+    static_assert(sizeof(AccessoryStatusUpd) <= 256, "AccessoryStatusUpd must fit a message block");
+    static_assert(sizeof(SettingsSave) <= 256, "SettingsSave must fit a message block");
+    static_assert(sizeof(TrackStart) <= 256, "TrackStart must fit a message block");
+    static_assert(sizeof(TrackStop) <= 256, "TrackStop must fit a message block");
+    static_assert(sizeof(TrackPause) <= 256, "TrackPause must fit a message block");
+    static_assert(sizeof(TrackResume) <= 256, "TrackResume must fit a message block");
+    static_assert(sizeof(ManualLap) <= 256, "ManualLap must fit a message block");
 
 } // namespace CustomMessage
 
