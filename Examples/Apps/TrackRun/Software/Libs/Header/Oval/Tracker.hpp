@@ -228,7 +228,8 @@ public:
     /** The latest good reading placed on the runner's lane line of the model
      *  in use (drift included), as latitude and longitude: the FIT record
      *  positions on a track. False without a model, or when the latest
-     *  reading was not good (no fix, a poor HDOP): that one has no position. */
+     *  reading was not good (no fix, a poor HDOP): that one has no position.
+     *  After a reading skipped as too fast, the last reading counted. */
     bool lanePosition(double& lat, double& lon) const noexcept;
 
     /** The tracked offset between GPS and the model (drift tracking). */
@@ -237,7 +238,8 @@ public:
     /** Off the track (for Session): offTrackReadings readings in a
      *  row beyond the lanes by offLanesM, nothing credited. offTrackFromTMs()
      *  is when the runner was last on the track (the last reading counted on
-     *  the line, or a resume since it; else the first reading off), and
+     *  the line, or a resume since it taken on the track; else the first
+     *  reading off), and
      *  offTrackFromM() the distance then. hasLeft(): off for offTrackMs. */
     bool     isOffTrack() const noexcept { return mOff; }
     uint32_t offTrackFromTMs() const noexcept { return mHavePrev ? mPrevT : mOffFirstT; }
@@ -362,10 +364,18 @@ private:
     int8_t   mDir        = 0;     ///< The way the runner was last going along the line: +1, -1, 0 not yet known
     bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the last counted
     bool     mGapNoFix   = false; ///< A reading with no fix since the last counted
+    bool     mGapSilent  = false; ///< Over maxCrossGapMs between good readings since the last counted
+    bool     mGapOff     = false; ///< A reading beyond the lanes since the last counted
+    bool     mHaveGoodT  = false; ///< The latest good reading, counted or not:
+    uint32_t mGoodT      = 0;     ///< when
+    bool     mHaveSkip   = false; ///< A reading skipped as too fast since the last counted:
+    Vec2     mSkipP;              ///< the latest such, its GPS position
+    uint32_t mSkipT      = 0;     ///< and when
 
     // Off track
     bool     mOff        = false; ///< Off the track: nothing credited
     bool     mLeft       = false; ///< Off long enough to have left
+    uint32_t mOffLastT   = 0;     ///< The latest reading off the track
     uint8_t  mOffRun     = 0;     ///< Consecutive off-track readings
     uint8_t  mOnRun      = 0;     ///< Consecutive on-track readings while off
     uint32_t mOffSinceT  = 0;     ///< When offTrackReadings in a row confirmed it

@@ -602,7 +602,8 @@ TEST(Tracker, AWildFixOnTheLineIsNotCounted)
     // over 100 m. It is faster than maxSpeedMps from the last reading
     // counted, so it is not counted, and the next reading measures from the
     // last good one: the total moves by under a metre (0.0 m over the four
-    // seed sets).
+    // seed sets). A record placed on the lane line meanwhile takes the last
+    // reading counted, not the wild one.
     std::vector<double> moved;
     for (uint32_t seed : kSeeds) {
         TraceGen::Track track;
@@ -619,13 +620,172 @@ TEST(Tracker, AWildFixOnTheLineIsNotCounted)
         Trace thrown = tr;
         thrown.samples[wild].lat = tr.samples[wild + 12u].lat;
         thrown.samples[wild].lon = tr.samples[wild + 12u].lon;
-        const Replay::TrackerResult r = Replay::runTracker(thrown, LaneTable::outdoor(), defaultCfg(), &model);
+        double beforeLat = 0.0, beforeLon = 0.0, atLat = 0.0, atLon = 0.0;
+        bool   haveBefore = false, haveAt = false;
+        const Replay::TrackerResult r = Replay::runTracker(
+            thrown, LaneTable::outdoor(), defaultCfg(), &model, [&](size_t i, Tracker& t) {
+                if (i + 1u == wild) {
+                    haveBefore = t.lanePosition(beforeLat, beforeLon);
+                } else if (i == wild) {
+                    haveAt = t.lanePosition(atLat, atLon);
+                }
+            });
+        ASSERT_TRUE(haveBefore && haveAt) << "seed " << seed;
+        EXPECT_EQ(atLat, beforeLat) << "seed " << seed << ": the lane position of the wild fix";
+        EXPECT_EQ(atLon, beforeLon) << "seed " << seed;
         EXPECT_EQ(r.decreases, 0u) << "seed " << seed;
         moved.push_back(r.finalTotal - clean.finalTotal);
         std::printf("[ wild fix ] seed %u: total moved %+.2f m\n", seed, moved.back());
         EXPECT_NEAR(moved.back(), 0.0, 1.0) << "seed " << seed;
     }
     printStats("a wild fix on the line, total moved (m)", moved);
+}
+
+TEST(Tracker, AWildFirstReadingAfterAResumeIsReplaced)
+{
+    // Paused on the line, the runner stands a minute and runs on. The first
+    // reading after the resume is thrown about 54 m along the track (the
+    // one 12 readings on), and becomes the reading the line runs on from,
+    // since nothing is checked across a pause. The next two are too fast
+    // from it but agree with each other: it was the wild one, and the line
+    // runs on from them. The total moves by the GPS noise at the reading
+    // the line runs on from: -1.6 to +3.9 m over the four seed sets. Kept,
+    // the wild reading adds about 20 m.
+    TraceGen::Track track;
+    const Oval::TrackModel stored = Replay::truthModel(track);
+    std::vector<double> moved;
+    for (uint32_t seed : kSeeds) {
+        Generator g(track, noisy(3.0f), seed);
+        g.begin(0.0f, 1);
+        g.runLaps(1.4, runner());
+        g.pause();
+        g.stand(60.0);
+        g.resume();
+        g.runLaps(1.0, runner());
+        g.run(kTailM, runner());
+        const Trace tr = g.finish();
+        const Replay::TrackerResult clean = Replay::runTracker(tr, LaneTable::outdoor(), defaultCfg(), &stored);
+        size_t wild = commandSample(tr, TraceGen::CmdKind::Resume);
+        while (wild < tr.samples.size() && !tr.samples[wild].fix) {
+            ++wild;
+        }
+        ASSERT_LT(wild + 12u, tr.samples.size()) << "seed " << seed;
+        Trace thrown = tr;
+        thrown.samples[wild].lat = tr.samples[wild + 12u].lat;
+        thrown.samples[wild].lon = tr.samples[wild + 12u].lon;
+        const Replay::TrackerResult r = Replay::runTracker(thrown, LaneTable::outdoor(), defaultCfg(), &stored);
+        EXPECT_EQ(r.decreases, 0u) << "seed " << seed;
+        moved.push_back(r.finalTotal - clean.finalTotal);
+        std::printf("[ wild fix ] after a resume, seed %u: total moved %+.2f m\n", seed, moved.back());
+        EXPECT_NEAR(moved.back(), 0.0, 6.0) << "seed " << seed;
+    }
+    printStats("a wild fix after a resume, total moved (m)", moved);
+}
+
+TEST(Tracker, ASilentSpellOffTheTrackIsLeaving)
+{
+    // As leaving and rejoining, but from the third reading off the track
+    // the GPS gives no fix until the runner is back on it: no good reading
+    // off the track says how long they were away. Off offTrackMs by the
+    // first reading back, they left: hasLeft() is seen before the line runs
+    // on, and the detour is not credited (7.6 m at worst over the four
+    // seed sets, against 80 m or more for the detour).
+    TraceGen::Track track;
+    track.headingDeg = 31.0f;
+    const Oval::TrackModel stored = Replay::truthModel(track);
+    const Oval::Config cfg = defaultCfg();
+    std::vector<double> err;
+    for (uint32_t seed : kSeeds) {
+        for (double ahead : {0.0, 60.0}) {
+            Generator g(track, metresHdop(noisy(3.0f)), seed);
+            g.begin(0.05f, 2);
+            g.runLaps(1.3, runner());
+            g.leaveTrack(80.0f, 3.0f, ahead);
+            g.runLaps(2.0, runner());
+            g.run(kTailM, runner());
+            const Trace tr = g.finish();
+            // Where the runner is judged off, and back.
+            size_t offAt = SIZE_MAX, backAt = SIZE_MAX;
+            Replay::runTracker(tr, LaneTable::outdoor(), cfg, &stored, [&](size_t i, Tracker& t) {
+                if (offAt == SIZE_MAX && t.isOffTrack()) {
+                    offAt = i;
+                } else if (offAt != SIZE_MAX && backAt == SIZE_MAX && !t.isOffTrack()) {
+                    backAt = i;
+                }
+            });
+            ASSERT_NE(backAt, SIZE_MAX) << "seed " << seed << " ahead " << ahead;
+            Trace silent = tr;
+            for (size_t i = offAt + 1; i + cfg.rejoinReadings <= backAt; ++i) {
+                silent.samples[i].fix = false;
+            }
+            bool left = false;
+            const Replay::TrackerResult r = Replay::runTracker(
+                silent, LaneTable::outdoor(), cfg, &stored, [&](size_t, Tracker& t) { left = left || t.hasLeft(); });
+            EXPECT_EQ(r.decreases, 0u);
+            EXPECT_TRUE(left) << "seed " << seed << " ahead " << ahead;
+            const double e = finalLineError(silent, r);
+            err.push_back(std::fabs(e));
+            EXPECT_NEAR(e, 0.0, 15.0) << "seed " << seed << " ahead " << ahead;
+        }
+    }
+    printStats("a silent spell off the track, final |error| (m)", err);
+}
+
+TEST(Tracker, AGapWithNoReadingsAtAllIsADropout)
+{
+    // As a long dropout on a stored track, but the readings with no fix
+    // never arrive: 240 m of lane 1 with nothing given to the Tracker or
+    // the odometer. The reading after it is placed by the odometer the way
+    // the runner was going, not the nearer way round (160 m back). Over
+    // the gap and 10 readings on: -4.8 to +8.1 m on the four seed sets,
+    // Run -159 to -142 m (the chord).
+    TraceGen::Track track;
+    const Oval::TrackModel model = Replay::truthModel(track);
+    const Oval::Config cfg = defaultCfg();
+    std::vector<double> trackErr;
+    for (uint32_t seed : kSeeds) {
+        Generator g(track, noisy(3.0f), seed);
+        g.begin(0.1f, 1);
+        g.runLaps(2.0, steady(4.5f));
+        const double s0 = g.secondsSinceStart();
+        g.dropout(true);
+        g.run(240.0, steady(4.5f));
+        g.dropout(false);
+        const double s1 = g.secondsSinceStart();
+        g.run(400.0, steady(4.5f));
+        const Trace tr = g.finish();
+        Oval::Tracker    t(cfg);
+        Oval::Odometer   odo;
+        Oval::PauseLog   pauses;
+        Oval::LocalFrame frame;
+        std::vector<double> total, odoAt;
+        for (size_t i = 0; i < tr.samples.size(); ++i) {
+            if (i == tr.startIndex) {
+                t.start(tr.startMs, tr.startLane, LaneTable::outdoor(), &model);
+            }
+            const Oval::Sample& s = tr.samples[i];
+            if (s.fix) {
+                const bool good = std::isfinite(s.lat) && std::isfinite(s.lon) && !(s.hdop > cfg.maxHdop);
+                if (good && !frame.hasOrigin()) {
+                    frame.setOrigin(s.lat, s.lon);
+                }
+                odo.add(s, good, good ? frame.toLocal(s.lat, s.lon) : Oval::Vec2(), pauses, false, cfg.maxSpeedMps);
+                if (i >= tr.startIndex) {
+                    t.update(s, static_cast<float>(odo.metres()));
+                }
+            }
+            total.push_back(t.distanceM());
+            odoAt.push_back(odo.metres());
+        }
+        const size_t i0 = sampleAtS(tr, s0), iEnd = sampleAtS(tr, s1) + kGapSettle;
+        const double trueM = tr.truePhysM[iEnd] - tr.truePhysM[i0];
+        const double eTrack = total[iEnd] - total[i0] - trueM;
+        const double eRun   = odoAt[iEnd] - odoAt[i0] - trueM;
+        trackErr.push_back(eTrack);
+        std::printf("[ no reads ] seed %u: Track Run %+.2f m, Run %+.2f m\n", seed, eTrack, eRun);
+        EXPECT_NEAR(eTrack, 0.0, kGapTolM) << "seed " << seed;
+    }
+    printStats("a gap with no readings, Track Run error (m)", trackErr);
 }
 
 TEST(Tracker, APauseWithALaneChangeBeforeTheLineKeepsTheDistance)
@@ -1464,6 +1624,12 @@ TEST(Tracker, ALongGpsDropoutRunningOnIsNotTurningRound)
                     runErr.push_back(e.run);
                     std::printf("[ dropout  ] %s: Track Run %+.2f m, Run %+.2f m\n", what, e.track, e.run);
                     EXPECT_LE(std::fabs(e.track), std::fabs(e.run) + kGapTolM) << what << ": worse than Run";
+                    if (!noise) {
+                        // The way round the gap, not the nearer way back:
+                        // the shorter arc loses 80 m or more. +4.3 to
+                        // +4.8 m over the four seed sets.
+                        EXPECT_NEAR(e.track, 0.0, kGapTolM) << what;
+                    }
                     // The run on after the stretch.
                     after.push_back(stretchErrors(r, iEnd, end, tr.truePhysM[end] - tr.truePhysM[iEnd]).track);
                     EXPECT_NEAR(after.back(), 0.0, kAfterGapTolM) << what << ": the run on after the gap";

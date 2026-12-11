@@ -122,10 +122,10 @@ double cappedGps(const TraceGen::Trace& tr, float maxSpeedMps = 12.0f)
 // The checks every road-track-road run started with no lane must pass.
 // autoJoins: each visit was a known track the run joined by itself
 // (TrackJoined, on number); else the runner set the lane on arrival.
-// joinExitS: how far a join the run noticed, or an exit, may be from the
-// true one, in seconds.
+// joinS and exitS: how far a join the run noticed, and an exit, may be
+// from the true one, in seconds.
 void checkRoadTrackRoad(const TraceGen::Trace& tr, const Replay::SessionResult& r, uint8_t number, const char* what,
-                        bool autoJoins = true, double joinExitS = 15.0)
+                        bool autoJoins = true, double joinS = 15.0, double exitS = 15.0)
 {
     SCOPED_TRACE(what);
     EXPECT_EQ(r.decreases, 0u) << "worst " << r.worstDecrease << " m";
@@ -148,8 +148,8 @@ void checkRoadTrackRoad(const TraceGen::Trace& tr, const Replay::SessionResult& 
         // left, give or take the GPS (a few seconds).
         const double joinErr = Oval::msDiff(r.changes[2 * v].tMs, tr.visits[v].joinMs) / 1000.0;
         const double exitErr = Oval::msDiff(r.changes[2 * v + 1].tMs, tr.visits[v].exitMs) / 1000.0;
-        EXPECT_NEAR(joinErr, 0.0, autoJoins ? joinExitS : 1.5) << "join of visit " << v;
-        EXPECT_NEAR(exitErr, 0.0, joinExitS) << "exit of visit " << v;
+        EXPECT_NEAR(joinErr, 0.0, autoJoins ? joinS : 1.5) << "join of visit " << v;
+        EXPECT_NEAR(exitErr, 0.0, exitS) << "exit of visit " << v;
     }
     // Each visit is measured on the line, from early in it.
     const std::vector<double> starts = lineStartM(tr, r);
@@ -515,6 +515,56 @@ TEST(Session, PathAlongsideTheTrackIsNotJoined)
     std::printf("[ session  ] path alongside: %zu runs, none joined\n", runs);
 }
 
+TEST(Session, APauseJustOffTheTrackKeepsTheRoadBeforeIt)
+{
+    // The runner leaves the track, walks 30 m out, pauses there for a
+    // minute (before the leave is judged), resumes and runs off along the
+    // road. The road starts where they left, before the pause: the walk out
+    // is road, not lost between the track and the road.
+    for (uint32_t seed : {54u, 55u, 56u}) {
+        std::mt19937 rng(PortableRandom::seeded(seed));
+        const TraceGen::Track tk = randomTrack(rng);
+        TraceGen::Generator g(tk, OvalTest::noisy(3.0f), seed);
+        const uint8_t lane = 2;
+        const double  tauIn = 0.3;
+        Pt home;
+        const std::vector<Pt> in = routeIn(g, tauIn, lane, 1500.0, rng, home);
+        g.beginAt(home, Session::kNoLane);
+        g.road(in, jog(3.3f));
+        g.joinTrack(tauIn, lane);
+        g.runLaps(3.0, OvalTest::runner(4.5f));
+        g.run(150.0, OvalTest::runner(4.5f));
+        g.leaveToRoad();
+        g.road({g.trackPointAt(g.tauNow(), lane, 30.0)}, OvalTest::steady(1.5f));
+        g.pause();
+        g.stand(60.0);
+        g.resume();
+        g.road(routeOut(g, lane, 1500.0, rng), jog(3.3f));
+        const TraceGen::Trace tr = g.finish();
+
+        Oval::TrackStore store;
+        const uint8_t number = storeTrack(store, tk, -1.0, 2.0, lane);
+        const Replay::SessionResult r = Replay::runSession(tr, Oval::LaneTable::outdoor(), Oval::Config(), &store);
+        char what[64];
+        std::snprintf(what, sizeof what, "a pause just off the track, seed %u", seed);
+        report(what, tr, r);
+        EXPECT_EQ(r.decreases, 0u) << what;
+        ASSERT_EQ(r.joins.size(), 1u) << what;
+        EXPECT_EQ(r.joins[0].trackNumber, number) << what;
+        const auto c = changes(r);
+        ASSERT_EQ(c.size(), 2u) << what;
+        EXPECT_EQ(c[1].second, Session::Segment::Road) << what;
+        // Dated at the last reading counted on the line, before the pause:
+        // at the resume would be a minute and more late.
+        const double exitErr = Oval::msDiff(r.changes[1].tMs, tr.visits[0].exitMs) / 1000.0;
+        EXPECT_NEAR(exitErr, 0.0, 16.0) << what;
+        // The kernel's distance in the trace counts while paused, and the
+        // Session's road does not, so the road is checked against its own
+        // split: road and track add up to the total.
+        EXPECT_NEAR(r.finalRoad + r.finalTrack, r.finalTotal, 0.5) << what;
+    }
+}
+
 TEST(Session, ToiletDetourIsRoadAndTheTrackJoinedAgain)
 {
     // A 3 minute, 300 m detour mid-session: road distance, then the track
@@ -560,7 +610,7 @@ TEST(Session, ToiletDetourIsRoadAndTheTrackJoinedAgain)
         // Walking back on at 1.5 m/s, the GPS error wandering: the rejoin
         // noticed up to 30 s late, the exit up to 15.2 s, over the four
         // seed sets.
-        checkRoadTrackRoad(tr, r, number, what, true, 35.0);
+        checkRoadTrackRoad(tr, r, number, what, true, 35.0, 16.0);
     }
 }
 
