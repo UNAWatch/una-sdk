@@ -85,6 +85,9 @@ add_executable(una-sdk-host-tests
     apps/Stopwatch/Stopwatch_test.cpp
     apps/Timer/TimerManager_test.cpp
     apps/Timer/Commands_test.cpp
+    apps/ABC/HeadingFilter_test.cpp
+    apps/ABC/AltitudeTracker_test.cpp
+    apps/Nap/NapSession_test.cpp
     "${UNA_SDK_ROOT}/Examples/Apps/Alarm/Software/Libs/Sources/AlarmManager.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Timer/Software/Libs/Sources/TimerManager.cpp"
     "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Sources/SettingsSerializer.cpp"
@@ -128,6 +131,10 @@ target_include_directories(una-sdk-host-tests PRIVATE
     "${UNA_SDK_ROOT}/Examples/Apps/Running/Software/Libs/Header"
     "${UNA_SDK_ROOT}/Examples/Apps/Stopwatch/Software/Libs/Header"
     "${UNA_SDK_ROOT}/Examples/Apps/Timer/Software/Libs/Header"
+    # Last, so their Commands.hpp never shadows Timer's: the tests below
+    # include only the plain logic classes from these.
+    "${UNA_SDK_ROOT}/Examples/Apps/ABC/Software/Libs/Header"
+    "${UNA_SDK_ROOT}/Examples/Apps/Nap/Software/Libs/Header"
 )
 
 find_package(Threads REQUIRED)

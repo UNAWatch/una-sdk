@@ -184,6 +184,18 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
             mMessageMgr.signalCompletion(msg, SDK::MessageResult::SUCCESS);
         } break;
 
+        case SDK::MessageType::REQUEST_SLEEP_MODE_SET: {
+            auto* sleepMsg = static_cast<SDK::Message::RequestSleepModeSet*>(msg);
+            LOG_INFO("Requests sleep mode %s\n", sleepMsg->on ? "on" : "off");
+
+            // The simulator has no notifications to mute: keep the state, so an
+            // app sees the same answers it would get from the watch.
+            sleepMsg->wasActive = mSleepModeActive;
+            mSleepModeActive    = sleepMsg->on;
+
+            mMessageMgr.signalCompletion(msg, SDK::MessageResult::SUCCESS);
+        } break;
+
         // Not gated on alertMutedFlag: muting covers alerts the watch raises at
         // the user (phone notifications, calls, low battery), not feedback an
         // app produces during a session the user started -- interval phase cues
