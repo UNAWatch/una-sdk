@@ -135,9 +135,17 @@ void Tracker::clearRun() noexcept
     mReanchor   = false;
     mGapHadFix  = false;
     mGapNoFix   = false;
+    mGapSilent  = false;
+    mGapOff     = false;
+    mHaveGoodT  = false;
+    mGoodT      = 0;
+    mHaveSkip   = false;
+    mSkipP      = Vec2();
+    mSkipT      = 0;
 
     mOff           = false;
     mLeft          = false;
+    mOffLastT      = 0;
     mOffRun        = 0;
     mOnRun         = 0;
     mOffSinceT     = 0;
@@ -248,9 +256,11 @@ void Tracker::resume(uint32_t tMs) noexcept
     mPaused = false;
     // Where the runner went while paused is not counted along the line: the
     // first reading back on it counts the odometer's way since the pause,
-    // which leaves paused time out, as Run counts it. The line runs on from
-    // the resume, so a leave judged after it is dated after it.
-    if (mHavePrev) {
+    // which leaves paused time out, as Run counts it. On the track at the
+    // pause, the line runs on from the resume, so a leave judged after it is
+    // dated after it. Off it, the runner left at the last reading counted,
+    // before the pause, and a leave judged after the resume is dated there.
+    if (mHavePrev && !mOff) {
         mPrevT = tMs;
     }
     mReanchor    = mLine;
@@ -366,6 +376,15 @@ Tracker::Events Tracker::update(const Sample& s, float odometerM) noexcept
     // included when the line starts at it.
     if (!mLine) {
         credit(odoStep);
+    }
+    if (good) {
+        // The gap rule's "seen all the while": no stretch without a good
+        // reading longer than maxCrossGapMs.
+        if (mHaveGoodT && msDiff(s.tMs, mGoodT) > static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+            mGapSilent = true;
+        }
+        mHaveGoodT = true;
+        mGoodT     = s.tMs;
     }
     if (good && mModel.isValid() && (!mSupplied || mPlaced) && mMode != Mode::NotStandard) {
         lineReading(p, s.tMs, ev);
@@ -560,6 +579,9 @@ void Tracker::setPrev(Vec2 p, uint32_t tMs) noexcept
     mPrevDistM = mDistM;
     mGapHadFix = false;
     mGapNoFix  = false;
+    mGapSilent = false;
+    mGapOff    = false;
+    mHaveSkip  = false;
 }
 
 void Tracker::rebaseModel(const TrackModel& next, Vec2 nextDrift) noexcept
@@ -579,14 +601,15 @@ float Tracker::stepAlong(float pos, uint32_t tMs) const noexcept
 {
     const float   prev    = linePos(mPrevP);
     const int32_t sinceMs = msDiff(tMs, mPrevT);
-    if (sinceMs <= static_cast<int32_t>(mCfg.maxCrossGapMs) || (!mGapHadFix && !mGapNoFix)) {
+    if (sinceMs <= static_cast<int32_t>(mCfg.maxCrossGapMs) || (!mGapSilent && !mGapHadFix && !mGapNoFix)) {
         // Readings close together, or a gap of good readings off the track
         // (the runner seen all the while, not far round it): the nearer way
         // round.
         return nearest(pos, prev) - prev;
     }
-    // A gap in good readings (a dropout, or a spell of HDOP over maxHdop):
-    // the runner may have gone more than half a lap. The odometer over the
+    // A gap in good readings (a dropout, a spell of HDOP over maxHdop, or
+    // no readings at all): the runner may have gone more than half a lap.
+    // The odometer over the
     // gap (readings with no fix or a poor HDOP keep it counting) says how
     // far, not which way: the way round that fits it best in the direction
     // the runner was last going (either, before that is known), no faster
@@ -596,8 +619,11 @@ float Tracker::stepAlong(float pos, uint32_t tMs) const noexcept
     const float on   = nearest(pos, prev + odo) - prev;
     const float back = nearest(pos, prev - odo) - prev;
     const bool  fwd  = mDir != 0 ? mDir > 0 : std::fabs(std::fabs(on) - odo) <= std::fabs(std::fabs(back) - odo);
-    const float sign = fwd ? 1.0f : -1.0f;
-    float       d    = std::fabs(fwd ? on : back);
+    // The way the candidate taken goes: with little odometer, the one ahead
+    // of prev + odo can still lie behind prev.
+    const float sel  = fwd ? on : back;
+    const float sign = sel < 0.0f ? -1.0f : 1.0f;
+    float       d    = std::fabs(sel);
     const float most = mCfg.maxSpeedMps * dt;
     if (d > most) {
         d = most;
@@ -605,8 +631,8 @@ float Tracker::stepAlong(float pos, uint32_t tMs) const noexcept
     // Only poor readings over it, each with a fix: the odometer summed their
     // jitter, so it reads over rather than under, and the way along the
     // line is no more than it, so a long rest in poor GPS is not placed a
-    // lap on. Across a dropout it adds the chord, which reads under: a gap
-    // with one is not capped.
+    // lap on. Across a dropout, or no readings, it adds the chord, which
+    // reads under: such a gap is not capped.
     if (mGapHadFix && !mGapNoFix && d > odo) {
         d = odo > 0.0f ? odo : 0.0f;
     }
@@ -656,7 +682,9 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
     // offTrackReadings in a row is the runner leaving, and offTrackMs of it
     // has them gone.
     if (!onTrack) {
-        mOnRun = 0;
+        mOnRun    = 0;
+        mOffLastT = tMs;
+        mGapOff   = true;
         if (!mOff) {
             if (++mOffRun == 1) {
                 mOffFirstT     = tMs;
@@ -676,6 +704,15 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
     mOffRun = 0;
     bool rejoined = false;
     if (mOff) {
+        if (!mLeft && mOnRun == 0 && msDiff(tMs, mOffSinceT) >= static_cast<int32_t>(mCfg.offTrackMs)
+            && msDiff(tMs, mOffLastT) > static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+            // Off offTrackMs, the last of it with no good reading to say so
+            // (a dropout, a poor spell): the runner left, judged at this
+            // reading, which the Session sees before the line runs on from
+            // the next.
+            mLeft = true;
+            return;
+        }
         if (++mOnRun < (mCfg.rejoinReadings > 0 ? mCfg.rejoinReadings : 1)) {
             return;
         }
@@ -721,9 +758,32 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
         // A rejoin is held to the odometer below instead.
         const float dt = 0.001f * static_cast<float>(msDiff(tMs, mPrevT)) * mPauses.activeShare(mPrevT, tMs);
         if (!rejoined && step > mCfg.maxSpeedMps * dt) {
+            if (mHaveSkip) {
+                // Two skipped in a row that agree with each other: the last
+                // counted was the wild one (the first after a resume, or a
+                // detour, is not checked against anything). The odometer's
+                // way since it, no faster than maxSpeedMps, and the line
+                // runs on from here.
+                const float skipDt = 0.001f * static_cast<float>(msDiff(tMs, mSkipT)) * mPauses.activeShare(mSkipT, tMs);
+                const float sp     = linePos(mSkipP);
+                if (std::fabs(nearest(posOf(pr.tau), sp) - sp) <= mCfg.maxSpeedMps * skipDt) {
+                    const float odo  = mLastOdo - mPrevOdo;
+                    const float most = mCfg.maxSpeedMps * dt;
+                    credit(odo < most ? odo : most);
+                    setPrev(p, tMs);
+                    return;
+                }
+            }
+            mHaveSkip = true;
+            mSkipP    = p;
+            mSkipT    = tMs;
+            mLastP    = mPrevP; // a record placed on the line takes the last reading counted
             return;
         }
-        if (rejoined) {
+        // A reading or two beyond the lanes since the last counted, not yet
+        // judged off: held to the odometer too (a cut across a bend reads
+        // shorter than the arc).
+        if (rejoined || mGapOff) {
             const float odo = mLastOdo - mPrevOdo;
             step = step < odo ? step : (odo > 0.0f ? odo : 0.0f);
         }
