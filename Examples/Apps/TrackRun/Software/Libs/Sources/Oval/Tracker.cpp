@@ -48,6 +48,10 @@ constexpr int8_t   kTurnRuns     = 2;
 /** A step along the line this long or longer says which way the runner is
  *  going: more than a reading's jitter, less than a reading's way at a walk. */
 constexpr float kDirStepM = 1.0f;
+// How far a step from a reading checked against nothing may run ahead of
+// the odometer over it. The kernel's distance ticks on its own, so one
+// reading can see it not move while the position does.
+constexpr float kAnchorTolM = 10.0f;
 
 inline float clampf(float v, float lo, float hi) noexcept
 {
@@ -133,6 +137,7 @@ void Tracker::clearRun() noexcept
     mPrevOdo    = 0.0f;
     mPrevDistM  = 0.0;
     mReanchor   = false;
+    mPrevChecked = false;
     mGapHadFix  = false;
     mGapNoFix   = false;
     mGapSilent  = false;
@@ -595,6 +600,7 @@ void Tracker::setPrev(Vec2 p, uint32_t tMs) noexcept
     mGapUnread = false;
     mGapOff    = false;
     mHaveSkip  = false;
+    mPrevChecked = false;
 }
 
 void Tracker::rebaseModel(const TrackModel& next, Vec2 nextDrift) noexcept
@@ -747,7 +753,8 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
         rejoined = true;
     }
 
-    float step = 0.0f;
+    float step    = 0.0f;
+    bool  checked = false;
     if (mReanchor || !mHavePrev) {
         // Resumed: the odometer's way since the pause (it leaves paused
         // time out), as Run counts it.
@@ -765,6 +772,21 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
         // mistake, beside the one run).
         const float along = stepAlong(posOf(pr.tau), tMs);
         step = std::fabs(along);
+        // The last reading counted was checked against nothing (the line's
+        // first, the first after a resume or a detour, one put in place
+        // below): the step from it must agree with the odometer, which a
+        // wild position does not move. Else either may be the wild one:
+        // the odometer's way is credited, and the line runs on from this
+        // reading, checked against nothing in turn. Across a gap the gap
+        // rule has the odometer already.
+        if (!mPrevChecked && !rejoined && msDiff(tMs, mPrevT) <= static_cast<int32_t>(mCfg.maxCrossGapMs)) {
+            const float odo = mLastOdo - mPrevOdo;
+            if (step > (odo > 0.0f ? odo : 0.0f) + kAnchorTolM) {
+                credit(odo);
+                setPrev(p, tMs);
+                return;
+            }
+        }
         // Faster than maxSpeedMps since the last reading counted: a wild
         // fix, neither counted nor kept, so the next reading measures from
         // the last good one (the allowance grows with the time since it).
@@ -800,12 +822,14 @@ void Tracker::lineReading(Vec2 p, uint32_t tMs, Events& ev) noexcept
             const float odo = mLastOdo - mPrevOdo;
             step = step < odo ? step : (odo > 0.0f ? odo : 0.0f);
         }
+        checked = !rejoined;
         credit(step);
         if (step >= kDirStepM) {
             mDir = along > 0.0f ? 1 : -1;
         }
     }
     setPrev(p, tMs);
+    mPrevChecked = checked;
     if (step > 0.0f && mDriftOn) {
         trackDrift(pr.tau, pr.lateralM, step);
     }

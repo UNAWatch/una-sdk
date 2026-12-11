@@ -362,6 +362,7 @@ private:
     float    mPrevOdo    = 0.0f;  ///< the odometer then
     double   mPrevDistM  = 0.0;   ///< and the distance then
     bool     mReanchor   = false; ///< Resumed: the next reading counts the odometer's way since the pause
+    bool     mPrevChecked = false; ///< The last reading counted passed the checks against the one before
     int8_t   mDir        = 0;     ///< The way the runner was last going along the line: +1, -1, 0 not yet known
     bool     mGapHadFix  = false; ///< A reading with a fix but a poor HDOP since the last counted
     bool     mGapNoFix   = false; ///< A reading with no fix since the last counted
