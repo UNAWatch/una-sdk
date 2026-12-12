@@ -130,9 +130,9 @@ dev sensor 110 3 1u 51.5 -0.1 20
 
 ## The serial commands
 
-The tool uses the `dev` command of the watch's USB serial console (115200 8N1; send lines ending
-in LF). Other tools can use it directly. Each command ends with a line `#OK ...` or
-`#ERR <reason>`.
+The tool uses the `dev` command of the watch's USB serial console (any baud rate, as it is a USB
+port and the rate is ignored; send lines ending in LF). Other tools can use it directly. Each
+command ends with a line `#OK ...` or `#ERR <reason>`.
 
 | Command | Reply |
 |---|---|
