@@ -12,6 +12,12 @@
  * carry a rate. One interval per frame: a notification holding several
  * arrives as several frames, so iterate DataBatch::size().
  *
+ * Subscribing to RR_INTERVAL does not start or reconfigure any sensor.
+ * Frames arrive only while a source that reports intervals is already
+ * running, such as a strap acquired with RequestPrepare(HRM). Receiving
+ * no frames is normal, not an error. OPTICAL labels an interval's origin;
+ * it does not promise that the wrist will provide intervals.
+ *
  ******************************************************************************
  */
 
@@ -36,6 +42,12 @@ namespace SDK
          * - [1] source  u32    Source, shared with HEART_RATE_EX
          * - [2] flags   u32    Flag bits; 0 claims nothing
          *
+         * Each SOURCE is a separate series. Frames from different sources
+         * may interleave: split by SOURCE before computing HRV or checking
+         * continuity. DISCONTINUITY applies only within that source. A
+         * producer must mark the first interval of a series, including
+         * after reconnecting or replacing the device behind a source.
+         *
          * The frame timestamp is the instant the interval ended. A producer
          * that only sees a notification arrive back-dates each interval from
          * that arrival. Intervals are reported as measured: artefact
@@ -55,7 +67,7 @@ namespace SDK
             using Source = HeartRateEx::Source;
 
             enum Flag : uint32_t {
-                DISCONTINUITY    = 1u << 0, ///< First interval after a gap the producer knows of: stream start, reconnect, lost contact
+                DISCONTINUITY    = 1u << 0, ///< First interval in this source's series or after a known gap: reconnect, device replacement, lost contact
                 ARTIFACT_SUSPECT = 1u << 1, ///< The producer doubts this is a true beat-to-beat interval; the value is still reported
             };
 
