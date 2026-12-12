@@ -261,6 +261,18 @@ Experimental and opt-in: there is no firmware producer yet, so do not ship
 against it. One interval per frame, so iterate `DataBatch::size()`. The
 timestamp and flag semantics are in the parser header.
 
+Subscribing to `RR_INTERVAL` does not start or reconfigure any sensor. Frames
+arrive only while a source that reports intervals is already running, such as
+a strap acquired with `RequestPrepare(HRM)`. Treat receiving no frames as
+normal, not as an error. `OPTICAL` labels where an interval came from; it does
+not promise that the wrist will provide intervals.
+
+Each `SOURCE` is a separate series. Frames from different sources may
+interleave: split by `SOURCE` before computing HRV or checking continuity.
+`DISCONTINUITY` applies only within that source. A producer must mark the first
+interval of a series, including after reconnecting or replacing the device
+behind a source.
+
 ### STEP_DETECTOR (0x50)
 
 **Parser**: `SDK::SensorDataParser::StepDetector`
