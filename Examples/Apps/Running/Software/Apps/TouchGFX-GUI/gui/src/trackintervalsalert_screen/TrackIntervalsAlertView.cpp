@@ -105,6 +105,15 @@ void TrackIntervalsAlertView::setPhaseOpen()
 // Private
 // =============================================================================
 
+void TrackIntervalsAlertView::handleKeyEvent(uint8_t key)
+{
+    if (application().popupKey(key)) {
+        // The switch comes on the next tick: the timer must not send the
+        // pop-up back to the Track screen before it.
+        mDismissTimer.stop();
+    }
+}
+
 void TrackIntervalsAlertView::onDismissTimerFired()
 {
     application().gotoTrackScreenNoTransition();

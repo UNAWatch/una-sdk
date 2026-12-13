@@ -35,6 +35,12 @@ TrackLapScreen::TrackLapScreen(Model& model)
 void TrackLapScreen::onKey(uint8_t code)
 {
     mLaneHold.onKey(code);   // a hold of Lap: the lane picker
+    // A click of Lap or Pause closes it and acts (ScreenManager::popupKey()).
+    if (ScreenManager::instance().popupKey(code) && mDismiss) {
+        // The switch comes on the next frame: the timer must not send the
+        // pop-up back before it.
+        lv_timer_pause(mDismiss);
+    }
 }
 
 TrackLapScreen::~TrackLapScreen()

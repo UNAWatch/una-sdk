@@ -14,6 +14,10 @@ public:
     virtual void setupScreen();
     virtual void tearDownScreen();
 
+protected:
+    /// Lap or Pause closes it and acts (FrontendApplication::popupKey()).
+    virtual void handleKeyEvent(uint8_t key) override;
+
 private:
     void onAutoAdvanceTimerFired();
 

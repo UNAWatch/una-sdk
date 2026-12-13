@@ -24,6 +24,15 @@ void TrackIntervalsWorkoutCompletedView::tearDownScreen()
     TrackIntervalsWorkoutCompletedViewBase::tearDownScreen();
 }
 
+void TrackIntervalsWorkoutCompletedView::handleKeyEvent(uint8_t key)
+{
+    if (application().popupKey(key)) {
+        // The switch comes on the next tick: the timer must not send the
+        // pop-up back to the Track screen before it.
+        mAutoAdvanceTimer.stop();
+    }
+}
+
 void TrackIntervalsWorkoutCompletedView::onAutoAdvanceTimerFired()
 {
     // Return to live tracking after the notification: the session continues so

@@ -9,8 +9,8 @@
 
 /**
  * The next-step card: shown for a few seconds when a workout step starts,
- * then back to the run. Keys are ignored while it shows, as on the Intervals
- * phase alert.
+ * then back to the run. Lap and Pause work on it as on the track faces, as on
+ * the Intervals phase alert.
  */
 class TrackWorkoutStepView : public TrackWorkoutStepViewBase
 {
@@ -22,6 +22,10 @@ public:
 
     /// Show @p step, and start the few seconds again.
     void setStep(const Model::WorkoutStepInfo& step);
+
+protected:
+    /// Lap or Pause closes it and acts (FrontendApplication::popupKey()).
+    virtual void handleKeyEvent(uint8_t key) override;
 
 protected:
     void onDismissTimerFired();

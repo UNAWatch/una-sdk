@@ -314,6 +314,7 @@ void TrackScreen::onKey(uint8_t code)
             // next phase or step, on any face; laps are step-driven. When the
             // workout completes the service drops the mode, so R2 then records
             // a manual lap. A free run always records a manual lap.
+            // ScreenManager::popupKey() does the same from a pop-up.
             if (mMode != Mode::Free) {
                 mModel.intervalsNextPhase();
             } else {

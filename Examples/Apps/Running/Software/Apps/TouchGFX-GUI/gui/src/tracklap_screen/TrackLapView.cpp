@@ -150,6 +150,12 @@ void TrackLapView::handleKeyEvent(uint8_t key)
         //mDismissTimer.stop();
         //application().gotoTrackScreenNoTransition();
     }
+    // Lap or Pause closes it and acts (FrontendApplication::popupKey()).
+    if (application().popupKey(key)) {
+        // The switch comes on the next tick: the timer must not send the
+        // pop-up back before it.
+        mDismissTimer.stop();
+    }
 }
 
 void TrackLapView::onDismiss()

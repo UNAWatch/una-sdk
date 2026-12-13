@@ -101,6 +101,15 @@ public:
     /// if the switch could not be scheduled.
     bool goToWaitingPopup();
 
+    /// Lap or Pause pressed on a pop-up over the Track screen: the pop-up
+    /// closes and the button does what it does on the Track screen
+    /// (TrackScreen::onKey()). Pause (R1) opens the pause menu, which pauses
+    /// the run. Lap (R2) takes a lap in a free run, and moves to the next
+    /// phase or step in Intervals or a workout. Not on the lap pop-up of a
+    /// lap taken in the pause menu, where the run is paused. True if @p code
+    /// was one of the two.
+    bool popupKey(uint8_t code);
+
 private:
     ScreenManager() = default;
 

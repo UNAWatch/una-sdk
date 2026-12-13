@@ -43,6 +43,15 @@ void TrackWorkoutStepScreen::showStep()
     lv_timer_resume(mTimer);
 }
 
+void TrackWorkoutStepScreen::onKey(uint8_t code)
+{
+    if (ScreenManager::instance().popupKey(code) && mTimer) {
+        // The switch comes on the next frame: the timer must not send the
+        // pop-up back to the Track screen before it.
+        lv_timer_pause(mTimer);
+    }
+}
+
 void TrackWorkoutStepScreen::onWorkoutStep(bool next)
 {
     if (!next) {
