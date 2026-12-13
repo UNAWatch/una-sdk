@@ -25,8 +25,12 @@ public:
     void setPace(float secPerM);
     /// The chip under the pace: against the lap before, by pace.
     void setDelta(const LapCompare::Delta& d);
-    /// Show for the full five seconds again from now.
-    void restartDismiss() { mDismissTimer.start(); }
+    /// Show for the full five seconds again from now, for a new lap.
+    void restartDismiss()
+    {
+        mDismissTimer.start();
+        mLapGuard.start();
+    }
 
 protected:
     virtual void handleKeyEvent(uint8_t key) override;
@@ -44,6 +48,8 @@ private:
     touchgfx::Unicode::UnicodeChar         mChipBuf[kChipTextSize] {};
 
     SDK::GUI::CountdownTimer            mDismissTimer;
+    /// Runs for the first two seconds of a lap: Lap then is a double press.
+    SDK::GUI::CountdownTimer            mLapGuard;
     touchgfx::Callback<TrackLapView>    mDismissCb;
 };
 

@@ -16,6 +16,8 @@
 namespace
 {
 constexpr uint32_t kDismissMs = 5000;
+/// Lap pressed this soon after a lap is taken is a double press: ignored.
+constexpr uint32_t kLapGuardMs = 2000;
 /// A hold of Lap under way at kDismissMs: looked at again after this.
 constexpr uint32_t kHoldCheckMs = 100;
 
@@ -35,6 +37,9 @@ TrackLapScreen::TrackLapScreen(Model& model)
 void TrackLapScreen::onKey(uint8_t code)
 {
     mLaneHold.onKey(code);   // a hold of Lap: the lane picker
+    if (code == SDK::GUI::Button::R2 && lv_tick_elaps(mLapShownAt) < kLapGuardMs) {
+        return;   // a double press of Lap: one lap, not two
+    }
     // A click of Lap or Pause closes it and acts (ScreenManager::popupKey()).
     if (ScreenManager::instance().popupKey(code) && mDismiss) {
         // The switch comes on the next frame: the timer must not send the
@@ -73,6 +78,7 @@ void TrackLapScreen::build()
 void TrackLapScreen::onShow()
 {
     showLap();
+    mLapShownAt = lv_tick_get();
 
     mDismiss = lv_timer_create(&TrackLapScreen::dismissCb, kDismissMs, this);
     lv_timer_set_repeat_count(mDismiss, 1);
@@ -81,6 +87,7 @@ void TrackLapScreen::onShow()
 void TrackLapScreen::onLapChanged(uint8_t /*lapEnd*/)
 {
     showLap();
+    mLapShownAt = lv_tick_get();
     if (mDismiss) {
         lv_timer_reset(mDismiss);
     }
