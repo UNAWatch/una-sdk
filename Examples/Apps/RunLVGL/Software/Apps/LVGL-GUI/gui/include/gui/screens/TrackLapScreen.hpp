@@ -4,7 +4,8 @@
  * @brief   Lap popup: number, distance, time and average pace of the lap just
  *          ended, shown for five seconds, then back to the track faces, or to
  *          the pause menu for a lap taken there. Lap and Pause work on it as
- *          on the track faces, except for a lap taken in the pause menu.
+ *          on the track faces, except for a lap taken in the pause menu, and
+ *          for Lap in the first two seconds of a lap (a double press).
  ******************************************************************************
  */
 
@@ -38,6 +39,8 @@ private:
     void showLap();
 
     lv_timer_t* mDismiss = nullptr;
+    /// lv_tick_get() when the lap shown began: Lap is ignored for kLapGuardMs.
+    uint32_t    mLapShownAt = 0;
     lv_obj_t* mDistance = nullptr;
     lv_obj_t* mTime     = nullptr;
     lv_obj_t* mPace     = nullptr;
