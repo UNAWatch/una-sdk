@@ -3,6 +3,7 @@
  * @file    TrackIntervalsCompletedScreen.hpp
  * @brief   "Workout Completed" notice shown for five seconds when the
  *          programmed intervals finish; the session itself keeps running.
+ *          Lap and Pause work on it as on the track faces.
  ******************************************************************************
  */
 
@@ -18,6 +19,8 @@ public:
     ~TrackIntervalsCompletedScreen() override;
 
     void onShow() override;
+    /// Lap or Pause closes it and acts (ScreenManager::popupKey()).
+    void onKey(uint8_t code) override;
 
 protected:
     void build() override;

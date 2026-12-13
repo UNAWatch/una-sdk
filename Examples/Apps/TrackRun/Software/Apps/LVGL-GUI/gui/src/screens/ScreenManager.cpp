@@ -106,6 +106,30 @@ bool ScreenManager::goToWaitingPopup()
     return goTo(id);
 }
 
+bool ScreenManager::popupKey(uint8_t code)
+{
+    namespace Btn = SDK::GUI::Button;
+    if (!mModel || mModel->isLapFromPauseMenu()) {
+        return false;
+    }
+    if (code == Btn::R1) {
+        goTo(ScreenId::TrackAction);
+        return true;
+    }
+    if (code == Btn::R2) {
+        const Track::Data& data = mModel->getTrackData();
+        if (data.workoutMode || data.intervalsMode) {
+            mModel->intervalsNextPhase();
+            goTo(ScreenId::Track);
+        } else {
+            mModel->saveLap();
+            goTo(ScreenId::TrackLap);
+        }
+        return true;
+    }
+    return false;
+}
+
 ScreenId ScreenManager::trackOrPopup() const
 {
     if (mModel->hasStepCard()) {

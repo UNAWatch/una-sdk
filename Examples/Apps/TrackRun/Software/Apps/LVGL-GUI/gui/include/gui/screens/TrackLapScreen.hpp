@@ -3,7 +3,8 @@
  * @file    TrackLapScreen.hpp
  * @brief   Lap popup: number, distance, time and average pace of the lap just
  *          ended, shown for five seconds, then back to the track faces, or to
- *          the pause menu for a lap taken there.
+ *          the pause menu for a lap taken there. Lap and Pause work on it as
+ *          on the track faces, except for a lap taken in the pause menu.
  ******************************************************************************
  */
 

@@ -5,7 +5,8 @@
  *          to the Track screen.
  *
  * Port of the Run app's TrackWorkoutStepView/Presenter. A step that starts
- * while the card shows replaces it and restarts the 3 s.
+ * while the card shows replaces it and restarts the 3 s. Lap and Pause work
+ * on it as on the track faces.
  ******************************************************************************
  */
 
@@ -24,6 +25,8 @@ public:
     ~TrackWorkoutStepScreen() override;
 
     void onShow() override;
+    /// Lap or Pause closes it and acts (ScreenManager::popupKey()).
+    void onKey(uint8_t code) override;
 
     // ModelListener
     void onWorkoutStep(bool next) override;

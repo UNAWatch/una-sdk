@@ -38,3 +38,26 @@ bool FrontendApplication::gotoWaitingPopup()
         return false;
     }
 }
+
+bool FrontendApplication::popupKey(uint8_t key)
+{
+    if (model.isLapFromPauseMenu()) {
+        return false;
+    }
+    if (key == SDK::GUI::Button::R1) {
+        gotoTrackActionScreenNoTransition();
+        return true;
+    }
+    if (key == SDK::GUI::Button::R2) {
+        const Track::Data& data = model.getTrackData();
+        if (data.workoutMode || data.intervalsMode) {
+            model.intervalsNextPhase();
+            gotoTrackScreenNoTransition();
+        } else {
+            model.saveLap();
+            gotoTrackLapScreenNoTransition();
+        }
+        return true;
+    }
+    return false;
+}

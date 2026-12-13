@@ -82,8 +82,14 @@ void TrackNoticeScreen::onKey(uint8_t code)
 {
     namespace Btn = SDK::GUI::Button;
     mLaneHold.onKey(code);
-    if (code == Btn::R1 || code == Btn::R2 || code == Btn::L1 || code == Btn::L2) {
-        // Any click: back to the run now.
+    if (ScreenManager::instance().popupKey(code)) {
+        // Lap or Pause: closes it and acts. The switch comes on the next
+        // frame: the timer must not send the notice back before it.
+        if (mDismiss) {
+            lv_timer_pause(mDismiss);
+        }
+    } else if (code == Btn::L1 || code == Btn::L2) {
+        // Back to the run now.
         ScreenManager::instance().goTo(ScreenId::Track);
     }
 }

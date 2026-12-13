@@ -236,6 +236,7 @@ void TrackView::handleKeyEvent(uint8_t key)
         // the mode, not the face shown (which the user can scroll away from). When
         // the workout completes the Service drops the mode, so R2 then records a
         // manual lap. A free run always records a manual lap.
+        // FrontendApplication::popupKey() does the same from a pop-up.
         if (mMode != Mode::Free) {
             presenter->intervalsNextPhase();
         } else {

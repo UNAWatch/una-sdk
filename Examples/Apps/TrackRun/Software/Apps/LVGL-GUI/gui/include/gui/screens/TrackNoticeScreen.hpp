@@ -4,8 +4,9 @@
  * @brief   The track notice over the run screen, as the lap pop-up: a known
  *          track the run joined by itself ("Track 2", "Lane 3"), or a new
  *          track's calibration locked ("Track locked", "Saves as Track 3").
- *          It goes back to the run after kDismissMs; a hold of Lap opens the
- *          lane picker (Settings > Lane shortcut).
+ *          It goes back to the run after kDismissMs, or at a click of L1 or
+ *          L2. Lap and Pause work on it as on the track faces; a hold of Lap
+ *          opens the lane picker (Settings > Lane shortcut).
  ******************************************************************************
  */
 

@@ -3,6 +3,7 @@
  * @file    TrackIntervalsAlertScreen.hpp
  * @brief   Phase-change alert: the new phase's name, its target (time,
  *          distance or Open) and the repeat counter, shown for five seconds.
+ *          Lap and Pause work on it as on the track faces.
  ******************************************************************************
  */
 
@@ -21,6 +22,8 @@ public:
     ~TrackIntervalsAlertScreen() override;
 
     void onShow() override;
+    /// Lap or Pause closes it and acts (ScreenManager::popupKey()).
+    void onKey(uint8_t code) override;
     /// A new phase while this one shows: show it, for the full time again.
     void onIntervalsPhaseAlert() override;
 

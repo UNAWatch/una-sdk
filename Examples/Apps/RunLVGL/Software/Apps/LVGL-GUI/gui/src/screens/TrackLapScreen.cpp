@@ -64,6 +64,15 @@ void TrackLapScreen::onShow()
     lv_timer_set_repeat_count(mDismiss, 1);
 }
 
+void TrackLapScreen::onKey(uint8_t code)
+{
+    if (ScreenManager::instance().popupKey(code) && mDismiss) {
+        // The switch comes on the next frame: the timer must not send the
+        // pop-up back to the Track screen before it.
+        lv_timer_pause(mDismiss);
+    }
+}
+
 void TrackLapScreen::onLapChanged(uint8_t /*lapEnd*/)
 {
     showLap();

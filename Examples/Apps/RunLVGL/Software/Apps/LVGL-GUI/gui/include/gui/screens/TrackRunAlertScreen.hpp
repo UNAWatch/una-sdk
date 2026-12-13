@@ -3,7 +3,8 @@
  * @file    TrackRunAlertScreen.hpp
  * @brief   Run alert pop-up: "Too fast", "Too slow", "HR high" or "HR low",
  *          with the pace or heart rate that set it off, shown for three
- *          seconds, then back to the track faces.
+ *          seconds, then back to the track faces. Lap and Pause work on it
+ *          as on the track faces.
  ******************************************************************************
  */
 
@@ -22,6 +23,8 @@ public:
     ~TrackRunAlertScreen() override;
 
     void onShow() override;
+    /// Lap or Pause closes it and acts (ScreenManager::popupKey()).
+    void onKey(uint8_t code) override;
     /// Another alert while this one shows: show it instead, for the full time.
     void onRunAlert() override;
 

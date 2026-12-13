@@ -51,6 +51,10 @@ public:
     /// Show for the full five seconds again from now.
     void restartDismiss() { mDismissTimer.start(); }
 
+protected:
+    /// Lap or Pause closes it and acts (FrontendApplication::popupKey()).
+    virtual void handleKeyEvent(uint8_t key) override;
+
 private:
     void onDismissTimerFired();
 
