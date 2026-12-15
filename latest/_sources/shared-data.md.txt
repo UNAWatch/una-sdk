@@ -148,7 +148,7 @@ What the SDK does instead is rotate and fall back. `RecordingMarker` writes a te
 file, moves the current good file aside to `.bak` (clearing any stale `.bak` first, because
 of the rename rule above), renames the temporary into place, and has its reader fall back to
 the `.bak` when the primary will not parse
-([`RecordingMarker.cpp:82-140`](../Libs/Source/Fit/RecordingMarker.cpp)). A crash at any
+([`RecordingMarker.cpp:82-153`](../Libs/Source/Fit/RecordingMarker.cpp)). A crash at any
 single step leaves at least one intact copy. Copy that shape when the file matters.
 
 Be clear-eyed about what the calibration store does *not* do. `OutdoorStrideCalibrator`

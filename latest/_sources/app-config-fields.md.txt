@@ -860,7 +860,9 @@ python Utilities/Scripts/app_packer/validate_app_config.py --check app-manifest.
 
 It validates `app-manifest.json` against `app-config.schema.json`, applies the rules a JSON Schema
 cannot express (the regex subset, `default` satisfying its own constraints, `configFile`
-naming, byte-length limits), and — with `--check-bounds` — parses the `SDK::AppConfig::Field`
+naming, byte-length limits), refuses any top-level key the store does not accept (the store
+refuses an upload with one; the keys are listed in [App Manifest JSON](app-config-json.md)), and
+— with `--check-bounds` — parses the `SDK::AppConfig::Field`
 table out of the given source file and compares every id, type, default and bound against
 the declaration.
 

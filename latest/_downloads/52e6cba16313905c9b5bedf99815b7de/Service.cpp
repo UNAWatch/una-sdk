@@ -57,6 +57,7 @@ Service::Service(SDK::Kernel &kernel)
         , mSettings{}
         , mSettingsSerializer(mKernel, "settings.json")
         , mSummary{}
+        , mSummarySent{}
         , mActivitySummarySerializer(mKernel, "Activity/summary.json")
         , mActivityWriter(mKernel, "Activity")
         , mTrackMapBuilder{}
@@ -251,6 +252,17 @@ void Service::run()
                     processTrack();
                 }
             }
+        } else if (mTrackState != Track::State::INACTIVE || mAwaitingCalibration) {
+            // The kernel stopped the GUI mid-run or before Calibrate & Save was
+            // confirmed: it exited, crashed or stopped responding. Nothing can
+            // finish the run now, so save it with the estimated distance, as on
+            // COMMAND_APP_STOP, and exit.
+            LOG_WARNING("GUI stopped during a track; saving it and exiting\n");
+            stopTrack(false);
+            if (mAwaitingCalibration) {
+                finalizeActivity(0.0f);
+            }
+            return;
         } else {
             // Just wait some time to see if GUI starts
             if (guiInitTimeout.expired()) {
@@ -332,6 +344,8 @@ void Service::handleSensorsData(uint16_t handle, SDK::Sensor::DataBatch& data)
         if (parser.isDataValid()) {
             mHrCounter.add(parser.getBpm());           // arbitrated (kernel's choice)
             mTrackData.hrTrustLevel = parser.getTrustLevel();
+            mHrSampled   = true;
+            mHrSampleMs  = mKernel.sys.getTimeMs();
             mHrSource     = static_cast<uint8_t>(parser.getSource());
             mHrOpticalBpm = static_cast<uint8_t>(parser.getOpticalBpm());
             mHrExternalBpm= static_cast<uint8_t>(parser.getExternalBpm());
@@ -439,7 +453,11 @@ void Service::handleEvent(const CustomMessage::SettingsSave& event)
 {
     bool updCaps = mSettings.phoneNotifEn != event.settings.phoneNotifEn;
     mSettings = event.settings;
-    mSettingsSerializer.save(event.settings);
+    if (!mSettingsSerializer.save(event.settings)) {
+        // They apply until the app closes; the GUI says so.
+        LOG_ERROR("Settings not saved\n");
+        SDK::send_msg<CustomMessage::SettingsSaveFailed>(mKernel);
+    }
 
     if (updCaps) {
         setCapabilities();
@@ -618,13 +636,16 @@ ActivityWriter::RecordData Service::prepareRecordData()
     fitRecord.set(ActivityWriter::RecordData::Field::DISTANCE, true);
     fitRecord.distance     = mDistanceCounter.getValueActive();
 
-    bool hasHeartRate = (mHrCounter.getCurrent() > 20 && mTrackData.hrTrustLevel >= 1 && mTrackData.hrTrustLevel <= 3);
+    // A sensor that has gone quiet leaves its last readings behind: leave
+    // them out.
+    const bool hrFresh      = hasFreshHrSample();
+    const bool hasHeartRate = hrFresh && (mHrCounter.getCurrent() > 20 && mTrackData.hrTrustLevel >= 1 && mTrackData.hrTrustLevel <= 3);
     fitRecord.set(ActivityWriter::RecordData::Field::HEART_RATE, hasHeartRate);
     fitRecord.heartRate    = mHrCounter.getCurrent();
     // Tag each record with where the HR came from (none when no valid HR).
     fitRecord.hrSource     = hasHeartRate ? mHrSource : 0;
-    fitRecord.hrOpticalBpm = mHrOpticalBpm;
-    fitRecord.hrExternalBpm= mHrExternalBpm;
+    fitRecord.hrOpticalBpm = hrFresh ? mHrOpticalBpm : 0;
+    fitRecord.hrExternalBpm= hrFresh ? mHrExternalBpm : 0;
 
     // Both samples must be checked every call; evaluate separately to avoid short-circuit.
     const bool socReady     = mBatterySoc.isDue();
@@ -652,6 +673,13 @@ ActivityWriter::RecordData Service::prepareRecordData()
         : 0.0f;
 
     return fitRecord;
+}
+
+bool Service::hasFreshHrSample() const
+{
+    // Samples come every second; the last one's values stay behind when the
+    // sensor goes quiet.
+    return mHrSampled && SDK::Timer::elapsed(mKernel.sys.getTimeMs(), mHrSampleMs) < skHrFreshMs;
 }
 
 void Service::sendInitialInfoToGui()
@@ -696,12 +724,37 @@ void Service::sendInitialInfoToGui()
     }
 
     SDK::send_msg<CustomMessage::SettingsUpd>(mKernel, mSettings, mIsImperial, mTimeFormat12h, hrThresholds, CustomMessage::kHrThresholdsCount);
-    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
+    sendSummary();
     SDK::send_msg<CustomMessage::Battery>(mKernel, static_cast<uint8_t>(mBatterySoc.get()));
+}
+
+void Service::sendSummary()
+{
+    mSummarySent = mSummary;
+    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummarySent);
 }
 
 void Service::startTrack(std::time_t utc)
 {
+    // Create the activity file first: a track that can't be recorded is not
+    // started, and leaves everything as it was. A run whose save failed earlier
+    // in this session left its recovery marker; finish that activity first, as
+    // at launch, before the new run's marker replaces it.
+    if (mActivityWriter.recoverInterrupted()) {
+        LOG_INFO("Recovered an unfinished activity\n");
+        notifyNewActivity();
+    }
+    ActivityWriter::AppInfo info{};
+    info.timestamp = utc;
+    info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
+    info.devID = DEV_ID;
+    info.appID = APP_ID;
+    if (!mActivityWriter.start(info)) {
+        LOG_ERROR("Can't create the activity file; the track is not started\n");
+        SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
+        return;
+    }
+
     // Reset data
     mTrackData = {};
 
@@ -769,13 +822,6 @@ void Service::startTrack(std::time_t utc)
     mWristTiltDetector.reset();
 
     connectSensors();
-
-    ActivityWriter::AppInfo info{};
-    info.timestamp = utc;
-    info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
-    info.devID = DEV_ID;
-    info.appID = APP_ID;
-    mActivityWriter.start(info);
 
     if (mIntervalsMode) {
         emitIntervalsWorkout();
@@ -1035,6 +1081,11 @@ void Service::stopTrack(bool discard)
         mAwaitingCalibration = false;
         mTrackState = Track::State::INACTIVE;
         SDK::send_msg<CustomMessage::TrackStateUpd>(mKernel, mTrackState);
+        if (!discard) {
+            // Asked to save, but nothing was recorded.
+            SDK::send_msg<CustomMessage::TrackSaveResult>(mKernel,
+                CustomMessage::TrackSaveResult::Result::Empty);
+        }
         disconnect();
         LOG_INFO("Track discarded.\n");
         return;
@@ -1054,11 +1105,9 @@ void Service::stopTrack(bool discard)
     // record stamped at save time would fall outside the session. The
     // battery sample it used to carry goes with it.
 
+    // summary.json is saved once the activity is, in finalizeActivity().
     buildPartialSummary();
-    if (!mActivitySummarySerializer.save(mSummary)) {
-        LOG_ERROR("Can't save activity summary\n");
-    }
-    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
+    sendSummary();
 
     // Snapshot the FIT session message and the inputs for the §5.3 delta update.
     mPendingFitTrack = ActivityWriter::TrackData{};
@@ -1139,18 +1188,25 @@ void Service::finalizeActivity(float distanceActualM)
         ? (res.distanceForFitM / mSummary.time)
         : 0.0f;
     mSummary.paceAvg = getPace(mSummary.speedAvg, mSpeedCounter.getMinValid());
-    if (!mActivitySummarySerializer.save(mSummary)) {
-        LOG_ERROR("Can't save activity summary\n");
-    }
-    SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
 
-    if (mActivityWriter.stop(mPendingFitTrack)) {
+    const bool saved = mActivityWriter.stop(mPendingFitTrack);
+    if (saved) {
         notifyNewActivity();
+        // The latest activity's summary, now that the activity is saved.
+        if (!mActivitySummarySerializer.save(mSummary)) {
+            LOG_ERROR("Can't save activity summary\n");
+        }
     } else {
         LOG_ERROR("activity save failed\n");
         // Do NOT notify: the .fit is left unfinished, so the crash-recovery
-        // marker (if any) stays for the next boot to finalize.
+        // marker (if any) stays, and the next launch or track start
+        // finishes it.
     }
+    // The summary screen shows this run, saved or not.
+    sendSummary();
+    SDK::send_msg<CustomMessage::TrackSaveResult>(mKernel,
+        saved ? CustomMessage::TrackSaveResult::Result::Saved
+              : CustomMessage::TrackSaveResult::Result::Failed);
 
     mAwaitingCalibration = false;
     LOG_INFO("Activity finalised: dist %.1f m (calibrated=%d, deltaUpdated=%d)\n",
@@ -1237,7 +1293,7 @@ void Service::pauseTrack(bool pause)
         SDK::send_msg<CustomMessage::TrackStateUpd>(mKernel, mTrackState);
 
         buildPartialSummary();
-        SDK::send_msg<CustomMessage::Summary>(mKernel, &mSummary);
+        sendSummary();
     } else if (!pause && mTrackState == Track::State::PAUSED) {
         // A lap taken in this pause is saved now, before the counters resume,
         // ending where it was taken; see handleEvent(ManualLap).
