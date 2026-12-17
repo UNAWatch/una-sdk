@@ -262,6 +262,7 @@ function(una_app_build_service TARGET_NAME)
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND ${UNA_PYTHON_EXECUTABLE} $ENV{UNA_SDK}/Utilities/Scripts/app_packer/app_packer.py -e $<TARGET_FILE:${TARGET_NAME}> -o ${CMAKE_CURRENT_BINARY_DIR}/Tmp -ext srv
         COMMENT "Packing ${TARGET_NAME}"
+        VERBATIM
     )
 endfunction()
 
@@ -330,6 +331,7 @@ function(una_app_build_gui TARGET_NAME)
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND ${UNA_PYTHON_EXECUTABLE} $ENV{UNA_SDK}/Utilities/Scripts/app_packer/app_packer.py -e $<TARGET_FILE:${TARGET_NAME}> -o ${CMAKE_CURRENT_BINARY_DIR}/Tmp -ext gui
         COMMENT "Packing ${TARGET_NAME}"
+        VERBATIM
     )
 endfunction()
 
@@ -388,7 +390,7 @@ function(una_app_build_app)
     else()
         message("App autostart is OFF")
     endif()
-    if(NOT DEFINED APP_USER_NAME)
+    if(NOT DEFINED APP_USER_NAME OR APP_USER_NAME STREQUAL "")
         set(APP_USER_NAME ${APP_NAME})
     endif()
 
@@ -410,7 +412,7 @@ function(una_app_build_app)
     # from APP_USER_NAME as before.
     set(APP_FILE_NAME_ARGS "")
     if(DEFINED APP_FILE_NAME)
-        list(APPEND APP_FILE_NAME_ARGS -filename ${APP_FILE_NAME})
+        list(APPEND APP_FILE_NAME_ARGS -filename "${APP_FILE_NAME}")
         message("App artifact name pinned to: ${APP_FILE_NAME}")
     endif()
 
@@ -429,7 +431,10 @@ function(una_app_build_app)
 
     add_custom_target(${APP_NAME}App ALL
         DEPENDS ${APP_DEPENDS}
-        COMMAND ${UNA_PYTHON_EXECUTABLE} ${SCRIPTS_PATH}/app_merging/app_merging.py ${APP_AUTOSTART_FLAG} ${APP_ICON_ARGS} -name ${APP_USER_NAME} ${APP_FILE_NAME_ARGS} -type ${APP_TYPE} -out ${CMAKE_CURRENT_BINARY_DIR} -appid ${APP_ID} -appver ${BUILD_VERSION} -scripts $ENV{UNA_SDK}/Libs/Source/AppSystem ${APP_COPY_ARGS}
+        COMMAND ${UNA_PYTHON_EXECUTABLE} ${SCRIPTS_PATH}/app_merging/app_merging.py ${APP_AUTOSTART_FLAG} ${APP_ICON_ARGS} -name "${APP_USER_NAME}" ${APP_FILE_NAME_ARGS} -type ${APP_TYPE} -out ${CMAKE_CURRENT_BINARY_DIR} -appid ${APP_ID} -appver ${BUILD_VERSION} -scripts $ENV{UNA_SDK}/Libs/Source/AppSystem ${APP_COPY_ARGS}
         COMMENT "Merging ${APP_NAME} application"
+        # VERBATIM quotes each argument for the build tool's shell: without it a
+        # name like "Sun & Moon" is split at the "&" and the merge never runs.
+        VERBATIM
     )
 endfunction()
