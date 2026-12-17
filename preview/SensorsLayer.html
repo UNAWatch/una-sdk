@@ -455,6 +455,7 @@ window.runMermaid = runMermaid;</script>
 <li class="toctree-l3"><a class="reference internal" href="#magnetic-field-raw-0x31">MAGNETIC_FIELD_RAW (0x31)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#heart-rate-0x41">HEART_RATE (0x41)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#heart-rate-metrics-0x42">HEART_RATE_METRICS (0x42)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#rr-interval-0x44">RR_INTERVAL (0x44)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#step-detector-0x50">STEP_DETECTOR (0x50)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#step-counter-0x51">STEP_COUNTER (0x51)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#floor-counter-0x60">FLOOR_COUNTER (0x60)</a></li>
@@ -630,161 +631,168 @@ window.runMermaid = runMermaid;</script>
 <td><p>Yes</p></td>
 <td><p>AHR (float bpm), RHR (float bpm) - 2</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pedometer</p></td>
+<tr class="row-odd"><td><p>Cardio</p></td>
+<td><p>RR_INTERVAL</p></td>
+<td><p>0x44</p></td>
+<td><p>Beat-to-beat R-R interval (experimental, no producer yet)</p></td>
+<td><p>Yes</p></td>
+<td><p>RR_MS (float ms), SOURCE (u32), FLAGS (u32) - 3</p></td>
+</tr>
+<tr class="row-even"><td><p>Pedometer</p></td>
 <td><p>STEP_DETECTOR</p></td>
 <td><p>0x50</p></td>
 <td><p>Step event</p></td>
 <td><p>Yes</p></td>
 <td><p>STEP_DETECTED (u32=1) - 1</p></td>
 </tr>
-<tr class="row-even"><td><p>Pedometer</p></td>
+<tr class="row-odd"><td><p>Pedometer</p></td>
 <td><p>STEP_COUNTER</p></td>
 <td><p>0x51</p></td>
 <td><p>Step count since reboot</p></td>
 <td><p>Yes</p></td>
 <td><p>STEP_COUNT (u32) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pedometer</p></td>
+<tr class="row-even"><td><p>Pedometer</p></td>
 <td><p>FLOOR_COUNTER</p></td>
 <td><p>0x60</p></td>
 <td><p>Floor counter</p></td>
 <td><p>Yes</p></td>
 <td><p>FLOORS_UP (i32), FLOORS_DOWN (i32) - 2</p></td>
 </tr>
-<tr class="row-even"><td><p>Ambient</p></td>
+<tr class="row-odd"><td><p>Ambient</p></td>
 <td><p>AMBIENT_TEMPERATURE</p></td>
 <td><p>0x70</p></td>
 <td><p>Ambient temperature</p></td>
 <td><p>Yes</p></td>
 <td><p>TEMP (float °C?) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>Ambient</p></td>
+<tr class="row-even"><td><p>Ambient</p></td>
 <td><p>PRESSURE</p></td>
 <td><p>0x80</p></td>
 <td><p>Atmospheric pressure</p></td>
 <td><p>Yes</p></td>
 <td><p>PRESS (float Pa), PRESS_SEA_LEVEL (float Pa) - 2</p></td>
 </tr>
-<tr class="row-even"><td><p>Ambient</p></td>
+<tr class="row-odd"><td><p>Ambient</p></td>
 <td><p>ALTIMETER</p></td>
 <td><p>0x90</p></td>
 <td><p>Altimeter</p></td>
 <td><p>Yes</p></td>
 <td><p>ALTITUDE (float m) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>Wrist</p></td>
+<tr class="row-even"><td><p>Wrist</p></td>
 <td><p>WRIST_MOTION</p></td>
 <td><p>0xA0</p></td>
 <td><p>Wrist-motion event</p></td>
 <td><p>Yes</p></td>
 <td><p>WRIST_MOTION (u32=1) - 1</p></td>
 </tr>
-<tr class="row-even"><td><p>Motion</p></td>
+<tr class="row-odd"><td><p>Motion</p></td>
 <td><p>MOTION_DETECT</p></td>
 <td><p>0xB0</p></td>
 <td><p>Motion states (NO_MOTION, MOTION, SIG_MOTION)</p></td>
 <td><p>Yes</p></td>
 <td><p>ID (u32 enum) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>Motion</p></td>
+<tr class="row-even"><td><p>Motion</p></td>
 <td><p>ACTIVITY_RECOGNITION</p></td>
 <td><p>0xC0</p></td>
 <td><p>Activity classification (STILL, WALKING, RUNNING, UNKNOWN)</p></td>
 <td><p>Yes</p></td>
 <td><p>ID (u32 enum), CONFIDENCE (u8 %) - 2</p></td>
 </tr>
-<tr class="row-even"><td><p>Motion</p></td>
+<tr class="row-odd"><td><p>Motion</p></td>
 <td><p>GESTURE_RECOGNITION</p></td>
 <td><p>0xD0</p></td>
 <td><p>Discrete gesture events</p></td>
 <td><p>No</p></td>
 <td><p>-</p></td>
 </tr>
-<tr class="row-odd"><td><p>Daily</p></td>
+<tr class="row-even"><td><p>Daily</p></td>
 <td><p>ACTIVITY</p></td>
 <td><p>0xE0</p></td>
 <td><p>Active minutes (minutes)</p></td>
 <td><p>Yes</p></td>
 <td><p>DURATION (u32 ms) - 1</p></td>
 </tr>
-<tr class="row-even"><td><p>Optical</p></td>
+<tr class="row-odd"><td><p>Optical</p></td>
 <td><p>PPG</p></td>
 <td><p>0xF0</p></td>
 <td><p>Photoplethysmogram</p></td>
 <td><p>No</p></td>
 <td><p>-</p></td>
 </tr>
-<tr class="row-odd"><td><p>Optical</p></td>
+<tr class="row-even"><td><p>Optical</p></td>
 <td><p>SPO2</p></td>
 <td><p>0xF1</p></td>
 <td><p>Blood-oxygen saturation (SpO2)</p></td>
 <td><p>Yes</p></td>
 <td><p>SATURATION (float %), TRUST_LEVEL (float) - 2</p></td>
 </tr>
-<tr class="row-even"><td><p>Optical</p></td>
+<tr class="row-odd"><td><p>Optical</p></td>
 <td><p>ECG</p></td>
 <td><p>0x100</p></td>
 <td><p>Electrocardiogram</p></td>
 <td><p>No</p></td>
 <td><p>-</p></td>
 </tr>
-<tr class="row-odd"><td><p>GPS</p></td>
+<tr class="row-even"><td><p>GPS</p></td>
 <td><p>GPS_LOCATION</p></td>
 <td><p>0x110</p></td>
 <td><p>GNSS location</p></td>
 <td><p>Yes</p></td>
 <td><p>PRECISION (f m), COORDS_VALID (bool), LAT (f deg), LON (f deg), ALT (f m) - 5</p></td>
 </tr>
-<tr class="row-even"><td><p>GPS</p></td>
+<tr class="row-odd"><td><p>GPS</p></td>
 <td><p>GPS_SPEED</p></td>
 <td><p>0x111</p></td>
 <td><p>GNSS speed</p></td>
 <td><p>Yes</p></td>
 <td><p>SPEED (f m/s) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>GPS</p></td>
+<tr class="row-even"><td><p>GPS</p></td>
 <td><p>GPS_DISTANCE</p></td>
 <td><p>0x112</p></td>
 <td><p>GNSS distance/odometer</p></td>
 <td><p>Yes</p></td>
 <td><p>DISTANCE (f m) - 1</p></td>
 </tr>
-<tr class="row-even"><td><p>Battery</p></td>
+<tr class="row-odd"><td><p>Battery</p></td>
 <td><p>BATTERY_LEVEL</p></td>
 <td><p>0x120</p></td>
 <td><p>Charge level (%)</p></td>
 <td><p>Yes</p></td>
 <td><p>LEVEL (f 0-100) - 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>Battery</p></td>
+<tr class="row-even"><td><p>Battery</p></td>
 <td><p>BATTERY_CHARGING</p></td>
 <td><p>0x121</p></td>
 <td><p>Charging state</p></td>
 <td><p>Yes</p></td>
 <td><p>CONNECTED (u32 bool), CHARGING (u32 bool) - 2</p></td>
 </tr>
-<tr class="row-even"><td><p>Battery</p></td>
+<tr class="row-odd"><td><p>Battery</p></td>
 <td><p>BATTERY_METRICS</p></td>
 <td><p>0x122</p></td>
 <td><p>Voltage/current/capacity</p></td>
 <td><p>Yes</p></td>
 <td><p>VOLTAGE (f V), CURRENT (f mA), AVG_CURRENT (f mA), CAPACITY (f mAh), DESIGN_CAPACITY (f mAh) - 5</p></td>
 </tr>
-<tr class="row-odd"><td><p>Fusion</p></td>
+<tr class="row-even"><td><p>Fusion</p></td>
 <td><p>FUSION</p></td>
 <td><p>0x130</p></td>
 <td><p>Accelerometer + gyroscope samples</p></td>
 <td><p>Yes</p></td>
 <td><p>ACCEL_X,Y,Z (float m/s^2, gravity included) + GYRO_X,Y,Z (float deg/s) - 6</p></td>
 </tr>
-<tr class="row-even"><td><p>Fusion</p></td>
+<tr class="row-odd"><td><p>Fusion</p></td>
 <td><p>FUSION_RAW</p></td>
 <td><p>0x131</p></td>
 <td><p>Raw fusion inputs</p></td>
 <td><p>Yes</p></td>
 <td><p>ACCEL_X,Y,Z + GYRO_X,Y,Z (int16 raw) - 6</p></td>
 </tr>
-<tr class="row-odd"><td><p>Touch</p></td>
+<tr class="row-even"><td><p>Touch</p></td>
 <td><p>TOUCH_DETECT</p></td>
 <td><p>0x140</p></td>
 <td><p>Touch/worn/unworn</p></td>
@@ -1049,6 +1057,50 @@ As above, <code class="docutils literal notranslate"><span class="pre">float</sp
 </tr>
 </tbody>
 </table>
+</section>
+<section id="rr-interval-0x44">
+<span id="rr_interval-0x44"></span><h3>RR_INTERVAL (0x44)<a class="headerlink" href="#rr-interval-0x44" title="Link to this heading"></a></h3>
+<p><strong>Parser</strong>: <code class="docutils literal notranslate"><span class="pre">SDK::SensorDataParser::RrInterval</span></code></p>
+<p><strong>Fields</strong>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Index</p></th>
+<th class="head"><p>Name</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Unit</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>0</p></td>
+<td><p>RR_MS</p></td>
+<td><p>float</p></td>
+<td><p>ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>SOURCE</p></td>
+<td><p>u32</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">HeartRateEx::Source</span></code>: 0 unknown, 1 optical, 2 external strap</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>FLAGS</p></td>
+<td><p>u32</p></td>
+<td><p>bit 0 DISCONTINUITY, bit 1 ARTIFACT_SUSPECT</p></td>
+</tr>
+</tbody>
+</table>
+<p>Experimental and opt-in: there is no firmware producer yet, so do not ship
+against it. One interval per frame, so iterate <code class="docutils literal notranslate"><span class="pre">DataBatch::size()</span></code>. The
+timestamp and flag semantics are in the parser header.</p>
+<p>Subscribing to <code class="docutils literal notranslate"><span class="pre">RR_INTERVAL</span></code> does not start or reconfigure any sensor. Frames
+arrive only while a source that reports intervals is already running, such as
+a strap acquired with <code class="docutils literal notranslate"><span class="pre">RequestPrepare(HRM)</span></code>. Treat receiving no frames as
+normal, not as an error. <code class="docutils literal notranslate"><span class="pre">OPTICAL</span></code> labels where an interval came from; it does
+not promise that the wrist will provide intervals.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">SOURCE</span></code> is a separate series. Frames from different sources may
+interleave: split by <code class="docutils literal notranslate"><span class="pre">SOURCE</span></code> before computing HRV or checking continuity.
+<code class="docutils literal notranslate"><span class="pre">DISCONTINUITY</span></code> applies only within that source. A producer must mark the first
+interval of a series, including after reconnecting or replacing the device
+behind a source.</p>
 </section>
 <section id="step-detector-0x50">
 <span id="step_detector-0x50"></span><h3>STEP_DETECTOR (0x50)<a class="headerlink" href="#step-detector-0x50" title="Link to this heading"></a></h3>
