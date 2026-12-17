@@ -1,6 +1,6 @@
 ---
 name: una-store-submit
-description: Prepare a UNA Watch app release for the UNA app store (apps.unawatch.com) - store APP_ID, app-manifest.json with minKernelVersion stamped, a clean tagged build, validation and the upload zip - for the developer to upload and publish. Also covers contributing an open-source app to the SDK. Use when releasing, publishing or submitting a UNA Watch app.
+description: Prepare a UNA Watch app release for the UNA app store (apps.unawatch.com) - store APP_ID, app-manifest.json with minKernelVersion stamped, a clean tagged build, validation and the upload zip - for the developer to upload and publish. Also covers listing an open-source app under the SDK's Community Apps. Use when releasing, publishing or submitting a UNA Watch app.
 ---
 
 # Prepare a UNA Watch app for the store
@@ -8,8 +8,8 @@ description: Prepare a UNA Watch app release for the UNA app store (apps.unawatc
 You prepare everything. The developer signs in to the store, uploads and publishes. Never
 upload or publish for them, and don't ask for their store credentials.
 
-Closed-source apps go through the store portal, <https://apps.unawatch.com>. Open-source apps
-can instead be contributed to the SDK (see the end).
+Apps are published through the store portal, <https://apps.unawatch.com>. An open-source app can
+also be listed in the SDK docs (see the end).
 
 ## 1. Store APP_ID
 
@@ -191,9 +191,11 @@ one image at a time, then **Save Changes**. The store takes up to 10: JPEG or PN
 GIF up to 2 MB, each at most 4096 pixels wide and high. Scripted simulator screenshots work well
 (skill `una-simulator`); offer to make them.
 
-## Open-source apps: contributing to the SDK
+## Open-source apps: the Community Apps list
 
-An app can instead be offered to the SDK's examples by pull request to
-<https://github.com/UNAWatch/una-sdk>, under `Examples/Apps/<AppName>/`, laid out like the other
-examples. Example apps are built and shipped by the SDK's own release process, so the pull request
-contains source only: no `.uapp` and no zip. Opening the pull request is the developer's decision.
+`Examples/Apps/` holds the apps that ship with the watch, so a developer's own app is not added
+there. Its source stays in the developer's public repository, with an open-source licence, and the
+app is published through the store as above. It can then be listed under **Community Apps** in
+`Docs/community-support.md` of <https://github.com/UNAWatch/una-sdk>: a pull request that adds one
+line, a link to the repository with a one-sentence description and optionally the store page.
+Opening the pull request is the developer's decision.

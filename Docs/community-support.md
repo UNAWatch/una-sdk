@@ -20,7 +20,7 @@ Open-source apps built with the UNA SDK by the community. Each app's source live
 
 *No apps are listed yet.*
 
-To add yours, open a pull request that adds one line to this list:
+To add yours, open a pull request that adds one line to this list (and removes "No apps are listed yet." if yours is the first):
 
 ```markdown
 - [App name](https://github.com/you/your-app): one-sentence description. [Store page](https://apps.unawatch.com/...)
