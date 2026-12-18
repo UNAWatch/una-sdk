@@ -127,6 +127,12 @@ namespace MessageType {
     constexpr Type REQUEST_WIDGET_UPDATE               = 0x03310000;
     constexpr Type REQUEST_WIDGET_STOP                 = 0x03320000;
 
+    // Remote control: the watch acts as a Bluetooth remote (HID consumer
+    // control) for the phone it is paired with. One request presses and
+    // releases media keys; with no keys it only reports whether the phone is
+    // listening. Volume Up is the shutter in iPhone and Android camera apps.
+    constexpr Type REQUEST_REMOTE_KEY                  = 0x03400000;
+
     // Application-specific custom messages (Service <-> GUI direct, used by DualAppComm)
     constexpr Type RANGE_APP_SPECIFIC_MIN       = 0x00000000;
     constexpr Type RANGE_APP_SPECIFIC_MAX       = 0x0000FFFF;
