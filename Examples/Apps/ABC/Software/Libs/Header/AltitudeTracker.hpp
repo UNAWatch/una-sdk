@@ -12,6 +12,10 @@
  * Vertical speed is the change over the last kRateWindowMs, from samples kept
  * kRateSlotMs apart, so a single noisy sample cannot make a spike of it.
  *
+ * When the sea-level reference changes (the phone sends a known altitude) the
+ * same air reads at a different altitude. shift() moves everything kept by
+ * that amount, so a recalibration is neither climbing nor vertical speed.
+ *
  * Plain arithmetic with no clock, sensor or thread, so it is tested on the
  * host (Tests/Host/apps/ABC).
  ******************************************************************************
@@ -26,6 +30,23 @@
 class AltitudeTracker
 {
 public:
+    /// The standard atmosphere's sea-level pressure, Pa.
+    static constexpr float kStandardSeaLevelPa = 101325.0f;
+
+    /**
+     * @brief   Altitude of a pressure against a sea-level reference (ISA).
+     * @param   pressurePa: Station pressure, Pa.
+     * @param   seaLevelPa: Sea-level reference (QNH), Pa.
+     * @retval  Metres; NaN if either pressure is not a positive number.
+     */
+    static float altitudeM(float pressurePa, float seaLevelPa)
+    {
+        if (!(pressurePa > 0.0f) || !(seaLevelPa > 0.0f)) {
+            return std::nanf("");
+        }
+        return 44330.0f * (1.0f - std::pow(pressurePa / seaLevelPa, 1.0f / 5.255877f));
+    }
+
     /// Smallest change counted as climbing or descending, metres.
     static constexpr float kStepM = 3.0f;
 
@@ -97,6 +118,27 @@ public:
         const Slot &last = mSlots[(mSlotHead + kSlots - 1) % kSlots];
         if (static_cast<uint32_t>(timeMs - last.timeMs) >= kRateSlotMs) {
             pushSlot(altitudeM, timeMs);
+        }
+    }
+
+    /**
+     * @brief   Move everything kept by @p deltaM, for a new sea-level reference.
+     * @details The current altitude, the point steps are counted from, the
+     *          range and the vertical speed's history all move, so the next
+     *          sample continues from where the user is and the change of
+     *          reference counts as neither climb nor descent.
+     */
+    void shift(float deltaM)
+    {
+        if (!mHasValue || !std::isfinite(deltaM)) {
+            return;
+        }
+        mCurrentM += deltaM;
+        mAnchorM += deltaM;
+        mMinM += deltaM;
+        mMaxM += deltaM;
+        for (uint32_t i = 0; i < mSlotCount; ++i) {
+            mSlots[(mSlotHead + kSlots - 1 - i) % kSlots].altitudeM += deltaM;
         }
     }
 

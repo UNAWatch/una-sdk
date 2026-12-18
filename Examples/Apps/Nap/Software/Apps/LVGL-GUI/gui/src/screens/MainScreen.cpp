@@ -11,7 +11,8 @@
  * Started: "Nap started" for two seconds, then the countdown.
  * Napping: the countdown, a slow Zzz, and whether alerts are muted. R1 ends the nap early,
  *          R2 leaves the app with the nap still running.
- * Ringing: R1 stops the alarm, L1 snoozes it.
+ * Ringing: R1 stops the alarm, L1 snoozes it. R2 does nothing, so the alarm is
+ *          never stopped by a button the screen does not show.
  * Done:    how long the nap lasted. R1 starts over, R2 leaves.
  ******************************************************************************
  */
@@ -155,9 +156,8 @@ void MainScreen::onKey(uint8_t code)
         case State::Ringing:
             switch (code) {
                 case Btn::L1: mModel.control(NapAction::Snooze); break;
-                case Btn::R1:
-                case Btn::R2: mModel.control(NapAction::Stop); break;
-                default: break;
+                case Btn::R1: mModel.control(NapAction::Stop); break;
+                default: break;     // R2 is not shown here, so it does nothing
             }
             break;
 

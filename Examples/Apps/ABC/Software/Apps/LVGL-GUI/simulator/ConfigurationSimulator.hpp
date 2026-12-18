@@ -1,11 +1,11 @@
 /**
  ******************************************************************************
  * @file    ConfigurationSimulator.hpp
- * @brief   Simulated sensor settings for the Waypoint LVGL PC simulator.
+ * @brief   Simulated sensor settings for the ABC LVGL PC simulator.
  *
  * Read by the SDK's simulated sensor layer (SDK/Libs/Source/Simulator).
- * Waypoint navigates by the simulated GPS: a fix after the search time, then
- * a runner circling a track at the speed below.
+ * ABC reads the simulated pressure sensor below; the other sensors are left
+ * on but unused.
  ******************************************************************************
  */
 

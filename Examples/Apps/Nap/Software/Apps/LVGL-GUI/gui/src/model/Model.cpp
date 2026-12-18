@@ -27,7 +27,7 @@ Model::Model()
     SDK::LVGL::Port::GetInstance().setCustomMessageHandler(this);
 
 #if defined(SIMULATOR)
-    LOG_INFO("Keys: 1 = L1 (longer / snooze), 2 = L2 (shorter), 3 = R1 (start / stop), 4 = R2 (back), Esc = close\n");
+    LOG_INFO("Keys: 1 = L1 (shorter / snooze), 2 = L2 (longer), 3 = R1 (start / stop), 4 = R2 (back), Esc = close\n");
 #endif
 }
 

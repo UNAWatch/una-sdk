@@ -14,7 +14,7 @@
  * is below what anyone reads off the face.
  *
  * Plain arithmetic with no clock, sensor or thread, so it is tested on the
- * host (Tests/Host/apps/Compass).
+ * host (Tests/Host/apps/ABC).
  ******************************************************************************
  */
 

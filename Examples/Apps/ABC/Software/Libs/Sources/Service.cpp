@@ -4,10 +4,14 @@
  * @brief   ABC background logic: barometer to altitude and pressure, and
  *          magnetometer to a bearing while the compass face is up.
  *
- * The altitude is the kernel's own barometric ALTIMETER channel: the watch
- * turns pressure into altitude against a sea-level reference that it sets
- * from the reference location the phone app sends. Until one has arrived the
- * reference is the standard atmosphere, and the screen says so.
+ * The altitude is worked out here from the PRESSURE channel, against the
+ * sea-level reference (P0) that comes with each sample. The watch sets P0 from
+ * the reference location the phone app sends; until one has arrived it is the
+ * standard atmosphere, and the screen says so. The kernel's ALTIMETER channel
+ * is not used: it is the standard-atmosphere pressure altitude and does not
+ * take P0. Because the altitude and its reference come from the same sample,
+ * a new reference is known the moment it applies, and the tracker is moved by
+ * exactly the change instead of counting it as a climb.
  *
  * The bearing is worked out by the SDK's own MagneticField parser, tilt-
  * compensated with the accelerometer. Calibration belongs to the watch
@@ -23,7 +27,6 @@
 #include "SDK/Messages/MessageGuard.hpp"
 #include "SDK/Messages/SensorLayerMessages.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserAccelerometer.hpp"
-#include "SDK/SensorLayer/DataParsers/SensorDataParserAltimeter.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserMagneticField.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserPressure.hpp"
 
@@ -42,16 +45,25 @@ constexpr float kBaroPeriodMs = 1000.0f;
 constexpr float kCompassPeriodMs = 100.0f;
 
 /// The standard atmosphere's sea-level pressure, Pa.
-constexpr float kStandardSeaLevelPa = 101325.0f;
+constexpr float kStandardSeaLevelPa = AltitudeTracker::kStandardSeaLevelPa;
+
+/// A change of P0 smaller than this is not a new reference, Pa.
+constexpr float kP0ChangePa = 0.5f;
+
+/// Smoothing of the altitude, the same as the kernel's own altimeter: the new
+/// value weighs 1 - kAltAlpha.
+constexpr float kAltAlpha = 0.3f;
 
 } // namespace
 
 Service::Service(SDK::Kernel &kernel)
     : mKernel(SDK::KernelProviderService::GetInstance().getKernel())
-    , mSensorAltitude(SDK::Sensor::Type::ALTIMETER, kBaroPeriodMs, 0)
     , mSensorPressure(SDK::Sensor::Type::PRESSURE, kBaroPeriodMs, 0)
     , mSensorMag(SDK::Sensor::Type::MAGNETIC_FIELD, kCompassPeriodMs, 0)
     , mSensorAccel(SDK::Sensor::Type::ACCELEROMETER, kCompassPeriodMs, 0)
+    , mSeaLevelPa(0.0f)
+    , mSmoothedAltM(0.0f)
+    , mHasSmoothed(false)
     , mPressureHpa(0.0f)
     , mStartPressureHpa(0.0f)
     , mHasPressure(false)
@@ -142,14 +154,14 @@ void Service::connectBarometer()
 {
     mTracker.reset();
     mHasPressure = false;
-    mSensorAltitude.connect();
+    mHasSmoothed = false;
+    mSeaLevelPa = 0.0f;
     mSensorPressure.connect();
 }
 
 void Service::disconnectAll()
 {
     setCompass(false);
-    mSensorAltitude.disconnect();
     mSensorPressure.disconnect();
 }
 
@@ -179,15 +191,7 @@ void Service::onSdlNewData(uint16_t handle, SDK::Sensor::DataBatch &data)
     }
 
     if (mSensorPressure.matchesDriver(handle)) {
-        // Published on its own, so the barometer does not wait for an
-        // altitude sample that may never come.
         onPressure(data);
-        sendUpdate();
-        return;
-    }
-
-    if (mSensorAltitude.matchesDriver(handle)) {
-        onAltitude(data);
         sendUpdate();
         return;
     }
@@ -213,20 +217,48 @@ void Service::onSdlNewData(uint16_t handle, SDK::Sensor::DataBatch &data)
 
 void Service::onPressure(SDK::Sensor::DataBatch &data)
 {
-    SDK::SensorDataParser::Pressure parser(data[data.size() - 1]);
-    const float pa = parser.getPressure();
-    if (!std::isfinite(pa) || pa <= 0.0f) {
-        return;
-    }
-    mPressureHpa = pa / 100.0f;
-    if (!mHasPressure) {
-        mStartPressureHpa = mPressureHpa;
-    }
-    mHasPressure = true;
+    for (size_t i = 0; i < data.size(); ++i) {
+        SDK::SensorDataParser::Pressure parser(data[i]);
+        const float pa = parser.getPressure();
+        if (!std::isfinite(pa) || pa <= 0.0f) {
+            continue;
+        }
+        mPressureHpa = pa / 100.0f;
+        if (!mHasPressure) {
+            mStartPressureHpa = mPressureHpa;
+        }
+        mHasPressure = true;
 
-    const float p0 = parser.getP0();
-    mStandardReference = !std::isfinite(p0) ||
-            std::fabs(p0 - kStandardSeaLevelPa) < 0.5f;
+        float p0 = parser.getP0();
+        if (!std::isfinite(p0) || p0 <= 0.0f) {
+            p0 = kStandardSeaLevelPa;
+        }
+        mStandardReference = std::fabs(p0 - kStandardSeaLevelPa) < kP0ChangePa;
+
+        // A new reference: the same air now reads at another altitude. Move
+        // what is kept by exactly that, at this pressure, so it is not
+        // counted as climbing (or as vertical speed).
+        if (mSeaLevelPa > 0.0f && std::fabs(p0 - mSeaLevelPa) >= kP0ChangePa) {
+            const float deltaM = AltitudeTracker::altitudeM(pa, p0)
+                               - AltitudeTracker::altitudeM(pa, mSeaLevelPa);
+            if (std::isfinite(deltaM)) {
+                mTracker.shift(deltaM);
+                mSmoothedAltM += deltaM;
+                LOG_INFO("new sea-level reference, altitude moved %.1f m\n",
+                         static_cast<double>(deltaM));
+            }
+        }
+        mSeaLevelPa = p0;
+
+        const float altM = AltitudeTracker::altitudeM(pa, p0);
+        if (!std::isfinite(altM)) {
+            continue;
+        }
+        mSmoothedAltM = mHasSmoothed ? mSmoothedAltM * kAltAlpha + altM * (1.0f - kAltAlpha)
+                                     : altM;
+        mHasSmoothed = true;
+        mTracker.add(mSmoothedAltM, parser.getTimestamp());
+    }
 
 #if defined(ABC_SIM_COMPASS)
     // The PC simulator has no magnetometer. For screenshots it builds with
@@ -243,25 +275,20 @@ void Service::onPressure(SDK::Sensor::DataBatch &data)
 #endif
 }
 
-void Service::onAltitude(SDK::Sensor::DataBatch &data)
-{
-    for (size_t i = 0; i < data.size(); ++i) {
-        SDK::SensorDataParser::Altimeter parser(data[i]);
-        if (parser.isDataValid()) {
-            mTracker.add(parser.getAltitude(), parser.getTimestamp());
-        }
-    }
-}
-
 bool Service::onMagneticField(SDK::Sensor::DataBatch &data)
 {
     bool moved = false;
+    bool anyValid = false;
     bool anyBearing = false;
     bool anyCalibrated = false;
 
     for (size_t i = 0; i < data.size(); ++i) {
         SDK::SensorDataParser::MagneticField parser(data[i]);
-        if (!parser.isDataValid() || !parser.isCalibrated()) {
+        if (!parser.isDataValid()) {
+            continue;
+        }
+        anyValid = true;
+        if (!parser.isCalibrated()) {
             continue;
         }
         anyCalibrated = true;
@@ -280,6 +307,12 @@ bool Service::onMagneticField(SDK::Sensor::DataBatch &data)
 
         anyBearing = true;
         moved = mFilter.add(bearing) || moved;
+    }
+
+    // A batch with no valid sample says nothing about calibration: keep what
+    // the screen shows rather than send the user to the calibration menu.
+    if (!anyValid) {
+        return false;
     }
 
     const CustomMessage::HeadingStatus status =

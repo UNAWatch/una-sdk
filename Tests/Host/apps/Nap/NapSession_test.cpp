@@ -96,3 +96,15 @@ TEST(NapSleepEstimator, UnknownUntilTheWatchCanTell)
     EXPECT_EQ(e.sleepOnsetMin(), INapSleepEstimator::kUnknown);
     EXPECT_EQ(e.sleptMin(), INapSleepEstimator::kUnknown);
 }
+
+TEST(NapSession, LegIsTheNapThenTheSnooze)
+{
+    NapSession n;
+    n.start(0, 20);
+    EXPECT_EQ(n.legMs(), 20u * 60000u);
+    ASSERT_TRUE(n.tick(20 * 60000));             // rings
+    ASSERT_TRUE(n.snooze(20 * 60000 + 3000));
+    EXPECT_EQ(n.legMs(), static_cast<uint32_t>(NapSession::kSnoozeMin) * 60000u);
+    // The countdown starts full: all of the snooze is left.
+    EXPECT_EQ(n.remainingMs(20 * 60000 + 3000), n.legMs());
+}

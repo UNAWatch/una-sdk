@@ -1,11 +1,10 @@
 /**
  ******************************************************************************
  * @file    ConfigurationSimulator.hpp
- * @brief   Simulated sensor settings for the Waypoint LVGL PC simulator.
+ * @brief   Simulated sensor settings for the Nap LVGL PC simulator.
  *
  * Read by the SDK's simulated sensor layer (SDK/Libs/Source/Simulator).
- * Waypoint navigates by the simulated GPS: a fix after the search time, then
- * a runner circling a track at the speed below.
+ * Nap reads none of these sensors; they are left on as in the other examples.
  ******************************************************************************
  */
 

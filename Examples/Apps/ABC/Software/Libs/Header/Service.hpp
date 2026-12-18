@@ -33,12 +33,10 @@ private:
     void setCompass(bool on);
     void onSdlNewData(uint16_t handle, SDK::Sensor::DataBatch &data);
     void onPressure(SDK::Sensor::DataBatch &data);
-    void onAltitude(SDK::Sensor::DataBatch &data);
     bool onMagneticField(SDK::Sensor::DataBatch &data);
     void sendUpdate();
 
     SDK::Kernel             &mKernel;
-    SDK::Sensor::Connection  mSensorAltitude;
     SDK::Sensor::Connection  mSensorPressure;
     SDK::Sensor::Connection  mSensorMag;
     SDK::Sensor::Connection  mSensorAccel;
@@ -47,6 +45,11 @@ private:
     HeadingFilter   mFilter;
 
     // Barometer
+    /// Sea-level reference of the last pressure sample, Pa; 0 before one.
+    float mSeaLevelPa;
+    /// Altitude before tracking, smoothed as the kernel's own altimeter is.
+    float mSmoothedAltM;
+    bool  mHasSmoothed;
     float mPressureHpa;
     float mStartPressureHpa;
     bool  mHasPressure;

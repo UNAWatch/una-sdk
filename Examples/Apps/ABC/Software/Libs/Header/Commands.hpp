@@ -93,7 +93,9 @@ struct SetCompass : public SDK::MessageBase {
     {}
 };
 
-static_assert(sizeof(AbcUpdate) <= 256, "message larger than the kernel's pool block");
+static_assert(sizeof(AbcUpdate)    <= 256, "message larger than the kernel's pool block");
+static_assert(sizeof(ResetSession) <= 256, "message larger than the kernel's pool block");
+static_assert(sizeof(SetCompass)   <= 256, "message larger than the kernel's pool block");
 
 } // namespace CustomMessage
 

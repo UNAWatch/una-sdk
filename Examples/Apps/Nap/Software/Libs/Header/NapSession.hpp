@@ -45,6 +45,7 @@ public:
         }
         mState      = State::Napping;
         mStartMs    = nowMs;
+        mLegStartMs = nowMs;
         mEndMs      = nowMs + static_cast<uint32_t>(minutes) * 60000u;
         mPlannedMin = minutes;
         mSnoozes    = 0;
@@ -77,6 +78,7 @@ public:
             return false;
         }
         mState = State::Napping;
+        mLegStartMs = nowMs;
         mEndMs = nowMs + static_cast<uint32_t>(kSnoozeMin) * 60000u;
         ++mSnoozes;
         return true;
@@ -108,6 +110,8 @@ public:
     }
 
     uint32_t endMs() const { return mEndMs; }
+    /// Length of the current countdown, ms: the nap itself, or the last snooze.
+    uint32_t legMs() const { return mEndMs - mLegStartMs; }
     uint32_t startMs() const { return mStartMs; }
     uint16_t plannedMin() const { return mPlannedMin; }
     uint8_t  snoozes() const { return mSnoozes; }
@@ -141,6 +145,7 @@ private:
 
     State    mState      = State::Idle;
     uint32_t mStartMs    = 0;
+    uint32_t mLegStartMs = 0;   ///< Start of the current countdown (nap or snooze)
     uint32_t mEndMs      = 0;
     uint32_t mRingMs     = 0;
     uint16_t mPlannedMin = 0;

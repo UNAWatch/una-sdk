@@ -314,7 +314,9 @@ void Service::pumpWidget(uint32_t now, uint32_t &sleepTime)
     }
     mLastWidgetSec = secs;
 
-    const uint32_t totalMs = static_cast<uint32_t>(mNap.plannedMin()) * 60000u;
+    // The current countdown, not the planned nap: after a snooze the bar runs
+    // over the snooze, from full.
+    const uint32_t totalMs = mNap.legMs();
     float percent = 0.0f;
     if (totalMs > 0u) {
         const uint32_t rem = (remMs < totalMs) ? remMs : totalMs;
