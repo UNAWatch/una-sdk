@@ -9,6 +9,8 @@
 #include "SDK/Messages/CommandMessages.hpp"
 #include "SDK/Simulator/Components/SensorManager.hpp"
 #include "SDK/Messages/SensorLayerMessages.hpp"
+#include "SDK/Messages/RemoteMessages.hpp"
+#include <cstdlib>
 #include "SDK/Simulator/Components/InstanceSensorLayer.hpp"
 
 #include <cstring>
@@ -243,6 +245,32 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
             mVibro.play(melody.get(), count);
 
             mMessageMgr.signalCompletion(msg, SDK::MessageResult::SUCCESS);
+        } break;
+
+        case SDK::MessageType::REQUEST_REMOTE_KEY: {
+            // No phone here: report the state from UNA_SIM_REMOTE (unavailable,
+            // disconnected, connected, ready; default ready) and log the keys.
+            auto* req = static_cast<SDK::Message::Remote::RequestKey*>(msg);
+            SDK::Remote::State st = SDK::Remote::State::READY;
+            if (const char* env = std::getenv("UNA_SIM_REMOTE")) {
+                if (std::strcmp(env, "unavailable") == 0) {
+                    st = SDK::Remote::State::UNAVAILABLE;
+                } else if (std::strcmp(env, "disconnected") == 0) {
+                    st = SDK::Remote::State::DISCONNECTED;
+                } else if (std::strcmp(env, "connected") == 0) {
+                    st = SDK::Remote::State::CONNECTED;
+                }
+            }
+            req->state = static_cast<uint8_t>(st);
+            bool ok = true;
+            if (req->keys != 0) {
+                ok = (st == SDK::Remote::State::CONNECTED || st == SDK::Remote::State::READY);
+                LOG_INFO("Remote keys 0x%02X %s (hold %lu ms)\n",
+                         static_cast<unsigned>(req->keys), ok ? "pressed" : "not sent",
+                         static_cast<unsigned long>(req->holdMs));
+            }
+            mMessageMgr.signalCompletion(msg, ok ? SDK::MessageResult::SUCCESS
+                                                 : SDK::MessageResult::FAIL);
         } break;
 
         case SDK::MessageType::REQUEST_GLANCE_CONFIG: {
