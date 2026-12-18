@@ -277,7 +277,8 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
 
         case SDK::MessageType::REQUEST_HR_BROADCAST: {
             // No Bluetooth here. UNA_SIM_HRB picks how it goes: default, two
-            // requests STARTING, two WAITING, then SENDING; "waiting" never gets
+            // STARTs or UPDATEs STARTING, two WAITING, then SENDING (a QUERY
+            // only reads the state); "waiting" never gets
             // a receiver; "failed" answers START with STARTING and then FAILED,
             // as the firmware does when the restart fails; "busy" belongs to
             // another app; "unavailable" is firmware without it. Like the
@@ -347,7 +348,8 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
                 }
 
                 if (sOn) {
-                    if (known) {
+                    // START and UPDATE move it along; QUERY only reads.
+                    if (cmd == Command::START || cmd == Command::UPDATE) {
                         ++sSteps;
                     }
                     st = sSteps <= 2 ? State::STARTING
