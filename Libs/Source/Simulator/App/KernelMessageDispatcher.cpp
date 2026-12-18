@@ -278,32 +278,52 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
         case SDK::MessageType::REQUEST_HR_BROADCAST: {
             // No Bluetooth here. UNA_SIM_HRB picks how it goes: default, two
             // requests STARTING, two WAITING, then SENDING; "waiting" never gets
-            // a receiver; "failed" fails to start; "busy" belongs to another app;
-            // "unavailable" is firmware without it. Readings are logged.
+            // a receiver; "failed" answers START with STARTING and then FAILED,
+            // as the firmware does when the restart fails; "busy" belongs to
+            // another app; "unavailable" is firmware without it. Like the
+            // firmware, a broadcast with no START or UPDATE for kStaleMs stops.
+            // Readings are logged.
             using SDK::HrBroadcast::Command;
             using SDK::HrBroadcast::State;
             auto* req = static_cast<SDK::Message::HrBroadcast::Request*>(msg);
-            static bool     sOn    = false;
-            static uint32_t sSteps = 0;
-            static uint32_t sSent  = 0;
+            static bool     sOn     = false;
+            static bool     sFailed = false;    // the last START failed (mode "failed")
+            static uint32_t sSteps  = 0;
+            static uint32_t sSent   = 0;
+            static uint32_t sFeedMs = 0;        // last START or UPDATE taken
             const char* env = std::getenv("UNA_SIM_HRB");
             const std::string mode = env ? env : "";
             const auto cmd = static_cast<Command>(req->command);
+            const bool known = (cmd == Command::QUERY || cmd == Command::START
+                                || cmd == Command::UPDATE || cmd == Command::STOP);
+            const uint32_t nowMs = SDK::Simulator::Mock::System::GetTimeMs();
             bool ok = true;
             State st = State::OFF;
+
+            if (sOn && nowMs - sFeedMs >= SDK::HrBroadcast::kStaleMs) {
+                LOG_INFO("HR broadcast stopped: no reading for %lu s\n",
+                         static_cast<unsigned long>(SDK::HrBroadcast::kStaleMs / 1000));
+                sOn = false;
+            }
 
             if (mode == "unavailable") {
                 st = State::UNAVAILABLE;
                 ok = (cmd == Command::QUERY);
-            } else if (mode == "busy" && cmd != Command::QUERY) {
+            } else if (mode == "busy") {
+                // Another app's broadcast: a QUERY is answered, the rest refused.
                 st = State::BUSY;
-                ok = false;
+                ok = (cmd == Command::QUERY);
             } else {
-                if (cmd == Command::START) {
+                if (!known) {
+                    ok = false;     // not a command: nothing changes
+                } else if (cmd == Command::START) {
+                    sFeedMs = nowMs;
                     if (mode == "failed") {
+                        // The restart is still going: STARTING now, FAILED after.
                         LOG_INFO("HR broadcast start failed\n");
                         sOn = false;
-                        st = State::FAILED;
+                        sFailed = true;
+                        st = State::STARTING;
                     } else {
                         if (!sOn) {
                             LOG_INFO("HR broadcast started\n");
@@ -311,18 +331,25 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
                             sSent  = 0;
                         }
                         sOn = true;
+                        sFailed = false;
                     }
                 } else if (cmd == Command::STOP) {
                     if (sOn) LOG_INFO("HR broadcast stopped (%lu readings sent)\n",
                                       static_cast<unsigned long>(sSent));
                     ok  = sOn;
                     sOn = false;
-                } else if (cmd == Command::UPDATE && !sOn) {
-                    ok = false;
+                } else if (cmd == Command::UPDATE) {
+                    if (sOn) {
+                        sFeedMs = nowMs;
+                    } else {
+                        ok = false;
+                    }
                 }
 
                 if (sOn) {
-                    ++sSteps;
+                    if (known) {
+                        ++sSteps;
+                    }
                     st = sSteps <= 2 ? State::STARTING
                        : (sSteps <= 4 || mode == "waiting") ? State::WAITING
                        : State::SENDING;
@@ -330,8 +357,8 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
                         ++sSent;
                         LOG_INFO("HR broadcast %u bpm sent\n", static_cast<unsigned>(req->bpm));
                     }
-                } else if (st != State::FAILED) {
-                    st = State::OFF;
+                } else if (st != State::STARTING) {
+                    st = sFailed ? State::FAILED : State::OFF;
                 }
             }
             req->state = static_cast<uint8_t>(st);
