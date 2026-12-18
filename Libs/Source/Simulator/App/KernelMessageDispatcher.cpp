@@ -9,6 +9,10 @@
 #include "SDK/Messages/CommandMessages.hpp"
 #include "SDK/Simulator/Components/SensorManager.hpp"
 #include "SDK/Messages/SensorLayerMessages.hpp"
+#include "SDK/Messages/RemoteMessages.hpp"
+#include "SDK/Messages/HrBroadcastMessages.hpp"
+#include <cstdlib>
+#include <string>
 #include "SDK/Simulator/Components/InstanceSensorLayer.hpp"
 
 #include <cstring>
@@ -243,6 +247,126 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
             mVibro.play(melody.get(), count);
 
             mMessageMgr.signalCompletion(msg, SDK::MessageResult::SUCCESS);
+        } break;
+
+        case SDK::MessageType::REQUEST_REMOTE_KEY: {
+            // No phone here: report the state from UNA_SIM_REMOTE (unavailable,
+            // disconnected, connected, ready; default ready) and log the keys.
+            auto* req = static_cast<SDK::Message::Remote::RequestKey*>(msg);
+            SDK::Remote::State st = SDK::Remote::State::READY;
+            if (const char* env = std::getenv("UNA_SIM_REMOTE")) {
+                if (std::strcmp(env, "unavailable") == 0) {
+                    st = SDK::Remote::State::UNAVAILABLE;
+                } else if (std::strcmp(env, "disconnected") == 0) {
+                    st = SDK::Remote::State::DISCONNECTED;
+                } else if (std::strcmp(env, "connected") == 0) {
+                    st = SDK::Remote::State::CONNECTED;
+                }
+            }
+            req->state = static_cast<uint8_t>(st);
+            bool ok = true;
+            if (req->keys != 0) {
+                ok = (st == SDK::Remote::State::CONNECTED || st == SDK::Remote::State::READY);
+                LOG_INFO("Remote keys 0x%02X %s (hold %lu ms)\n",
+                         static_cast<unsigned>(req->keys), ok ? "pressed" : "not sent",
+                         static_cast<unsigned long>(req->holdMs));
+            }
+            mMessageMgr.signalCompletion(msg, ok ? SDK::MessageResult::SUCCESS
+                                                 : SDK::MessageResult::FAIL);
+        } break;
+
+        case SDK::MessageType::REQUEST_HR_BROADCAST: {
+            // No Bluetooth here. UNA_SIM_HRB picks how it goes: default, two
+            // STARTs or UPDATEs STARTING, two WAITING, then SENDING (a QUERY
+            // only reads the state); "waiting" never gets
+            // a receiver; "failed" answers START with STARTING and then FAILED,
+            // as the firmware does when the restart fails; "busy" belongs to
+            // another app; "unavailable" is firmware without it. Like the
+            // firmware, a broadcast with no START or UPDATE for kStaleMs stops.
+            // Readings are logged.
+            using SDK::HrBroadcast::Command;
+            using SDK::HrBroadcast::State;
+            auto* req = static_cast<SDK::Message::HrBroadcast::Request*>(msg);
+            static bool     sOn     = false;
+            static bool     sFailed = false;    // the last START failed (mode "failed")
+            static uint32_t sSteps  = 0;
+            static uint32_t sSent   = 0;
+            static uint32_t sFeedMs = 0;        // last START or UPDATE taken
+            const char* env = std::getenv("UNA_SIM_HRB");
+            const std::string mode = env ? env : "";
+            const auto cmd = static_cast<Command>(req->command);
+            const bool known = (cmd == Command::QUERY || cmd == Command::START
+                                || cmd == Command::UPDATE || cmd == Command::STOP);
+            const uint32_t nowMs = SDK::Simulator::Mock::System::GetTimeMs();
+            bool ok = true;
+            State st = State::OFF;
+
+            if (sOn && nowMs - sFeedMs >= SDK::HrBroadcast::kStaleMs) {
+                LOG_INFO("HR broadcast stopped: no reading for %lu s\n",
+                         static_cast<unsigned long>(SDK::HrBroadcast::kStaleMs / 1000));
+                sOn = false;
+            }
+
+            if (mode == "unavailable") {
+                st = State::UNAVAILABLE;
+                ok = (cmd == Command::QUERY);
+            } else if (mode == "busy") {
+                // Another app's broadcast: a QUERY is answered, the rest refused.
+                st = State::BUSY;
+                ok = (cmd == Command::QUERY);
+            } else {
+                if (!known) {
+                    ok = false;     // not a command: nothing changes
+                } else if (cmd == Command::START) {
+                    sFeedMs = nowMs;
+                    if (mode == "failed") {
+                        // The restart is still going: STARTING now, FAILED after.
+                        LOG_INFO("HR broadcast start failed\n");
+                        sOn = false;
+                        sFailed = true;
+                        st = State::STARTING;
+                    } else {
+                        if (!sOn) {
+                            LOG_INFO("HR broadcast started\n");
+                            sSteps = 0;
+                            sSent  = 0;
+                        }
+                        sOn = true;
+                        sFailed = false;
+                    }
+                } else if (cmd == Command::STOP) {
+                    if (sOn) LOG_INFO("HR broadcast stopped (%lu readings sent)\n",
+                                      static_cast<unsigned long>(sSent));
+                    ok  = sOn;
+                    sOn = false;
+                } else if (cmd == Command::UPDATE) {
+                    if (sOn) {
+                        sFeedMs = nowMs;
+                    } else {
+                        ok = false;
+                    }
+                }
+
+                if (sOn) {
+                    // START and UPDATE move it along; QUERY only reads.
+                    if (cmd == Command::START || cmd == Command::UPDATE) {
+                        ++sSteps;
+                    }
+                    st = sSteps <= 2 ? State::STARTING
+                       : (sSteps <= 4 || mode == "waiting") ? State::WAITING
+                       : State::SENDING;
+                    if (cmd == Command::UPDATE && st == State::SENDING && req->bpm != 0) {
+                        ++sSent;
+                        LOG_INFO("HR broadcast %u bpm sent\n", static_cast<unsigned>(req->bpm));
+                    }
+                } else if (st != State::STARTING) {
+                    st = sFailed ? State::FAILED : State::OFF;
+                }
+            }
+            req->state = static_cast<uint8_t>(st);
+            req->sent  = sSent;
+            mMessageMgr.signalCompletion(msg, ok ? SDK::MessageResult::SUCCESS
+                                                 : SDK::MessageResult::FAIL);
         } break;
 
         case SDK::MessageType::REQUEST_GLANCE_CONFIG: {
