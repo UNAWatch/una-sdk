@@ -29,9 +29,9 @@ private:
     void control(CustomMessage::NapAction action);
     void endNap();
 
-    /// Turn the watch's sleep mode on for the nap, remembering what it was.
+    /// Hold the watch's sleep mode on for the nap.
     void quietOn();
-    /// Put sleep mode back the way the nap found it.
+    /// Release the nap's hold; the kernel puts sleep mode back.
     void quietOff();
 
     void ring();
@@ -55,10 +55,6 @@ private:
     uint32_t mNextRingMs;
 
     CustomMessage::Quiet mQuiet;
-    /// True when the nap turned sleep mode on, so it turns it off again.
-    /// Also true while a request to put sleep mode back is still to go out.
-    bool     mQuietOwned;
-    uint8_t  mQuietOffTries;
     /// When the last request to bring the GUI up was sent, ms.
     uint32_t mPendingRingMs;
 

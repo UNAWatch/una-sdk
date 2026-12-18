@@ -6,12 +6,11 @@
  * A nap runs in the service, so it carries on with the app closed: the home
  * screen shows the countdown, and the alarm brings the app back up.
  *
- * For the length of the nap the watch is put in sleep mode, as the Sleep entry
- * of the top menu does, so phone notifications do not wake the user. The
- * nap's own alarm is not muted by it. At the end sleep mode is put back the
- * way the nap found it: a user already in sleep mode stays in it. A firmware
- * that cannot mute alerts for an app does not answer the request, and the
- * screen then says that alerts stay on.
+ * For the length of the nap the app holds the watch's sleep mode on, as the
+ * Sleep entry of the top menu would, so phone notifications do not wake the
+ * user. The nap's own alarm is not muted by it. At the end the app releases
+ * its hold and the kernel puts sleep mode back to what the user or the
+ * schedule wants; the kernel also releases it if the app stops early.
  ******************************************************************************
  */
 
@@ -32,16 +31,14 @@ namespace {
 /// How long the service waits for the GUI to come up after launch.
 constexpr uint32_t kStartupGraceMs = 5000;
 
-/// How long the kernel has to answer a sleep mode request, ms.
-constexpr uint32_t kQuietAnswerMs = 200;
+/// How long to wait for the kernel to take the sleep mode hold, ms. It answers
+/// at once; this only bounds a kernel too busy to.
+constexpr uint32_t kQuietAnswerMs = 1000;
 
 /// The alarm repeats this often until it is answered, ms.
 constexpr uint32_t kRingRepeatMs = 10000;
 
 constexpr uint32_t kIdlePollMs = 1000;
-
-/// How many times the service tries to put sleep mode back before giving up.
-constexpr uint8_t kQuietOffTries = 30;
 
 } // namespace
 
@@ -54,8 +51,6 @@ Service::Service(SDK::Kernel &kernel)
     , mPendingRing(false)
     , mNextRingMs(0)
     , mQuiet(CustomMessage::Quiet::Off)
-    , mQuietOwned(false)
-    , mQuietOffTries(0)
     , mPendingRingMs(0)
     , mWidgetActive(false)
     , mLastWidgetSec(-1)
@@ -84,9 +79,6 @@ void Service::run()
             // The alarm rang out unanswered: the nap is over all the same.
             endNap();
             sendState();
-        } else if (!mNap.isActive() && mQuietOwned) {
-            // The request to put sleep mode back did not go out: try again.
-            quietOff();
         }
 
         if (mNap.state() == NapSession::State::Napping) {
@@ -96,10 +88,10 @@ void Service::run()
             }
         }
 
-        // Nothing to keep the service alive: no screen, no nap and no sleep
-        // mode left to put back. Exit after the grace period that lets a
-        // just-launched GUI come up.
-        if (!mGUIStarted && !mNap.isActive() && !mPendingRing && !mQuietOwned &&
+        // Nothing to keep the service alive: no screen and no nap. Exit after
+        // the grace period that lets a just-launched GUI come up. Stopping
+        // also releases any sleep mode hold left behind.
+        if (!mGUIStarted && !mNap.isActive() && !mPendingRing &&
             now - startTime > kStartupGraceMs) {
             LOG_INFO("Idle and GUI closed, exiting service\n");
             break;
@@ -210,51 +202,24 @@ void Service::endNap()
 
 void Service::quietOn()
 {
-    // A sleep mode the last nap could not put back yet is still this app's.
-    const bool alreadyOwned = mQuietOwned;
-    mQuietOffTries = 0;
-
     auto request = SDK::make_msg<SDK::Message::RequestSleepModeSet>(mKernel, true);
-    if (!request) {
-        LOG_WARNING("no message for the sleep mode request\n");
-        mQuiet = CustomMessage::Quiet::Unsupported;
-        return;
-    }
-    if (request.send(kQuietAnswerMs) && request.ok()) {
+    if (request && request.send(kQuietAnswerMs) && request.ok()) {
         mQuiet = CustomMessage::Quiet::On;
-        // Only a sleep mode the nap switched on is the nap's to switch off.
-        mQuietOwned = alreadyOwned || !request->wasActive;
     } else {
-        // Either the firmware does not know the message, or it was too busy
-        // to answer in time and may still act on it. The screen says alerts
-        // stay on, and the nap asks for sleep mode off at the end all the
-        // same: a firmware that does not know the message ignores that too,
-        // and one that answered late does not leave alerts muted for good.
-        LOG_WARNING("no answer to the sleep mode request\n");
-        mQuiet = CustomMessage::Quiet::Unsupported;
-        mQuietOwned = true;
+        LOG_WARNING("sleep mode request not taken\n");
+        mQuiet = CustomMessage::Quiet::Off;
     }
 }
 
 void Service::quietOff()
 {
+    // Release the hold even if the request to take it looked lost: releasing
+    // one the app does not have changes nothing. If this release does not go
+    // out, the kernel still releases the hold when the service stops.
     mQuiet = CustomMessage::Quiet::Off;
-    if (!mQuietOwned) {
-        return;
-    }
-
     auto request = SDK::make_msg<SDK::Message::RequestSleepModeSet>(mKernel, false);
-    if (request && request.send()) {
-        mQuietOwned = false;
-        mQuietOffTries = 0;
-        return;
-    }
-
-    // Keep it owned, so the loop tries again and the service stays up for it.
-    if (++mQuietOffTries >= kQuietOffTries) {
-        LOG_ERROR("could not put sleep mode back\n");
-        mQuietOwned = false;
-        mQuietOffTries = 0;
+    if (!request || !request.send()) {
+        LOG_WARNING("sleep mode release not sent\n");
     }
 }
 

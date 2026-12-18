@@ -188,10 +188,9 @@ void KernelMessageDispatcher::appMsgHandler(SDK::MessageBase* msg)
             auto* sleepMsg = static_cast<SDK::Message::RequestSleepModeSet*>(msg);
             LOG_INFO("Requests sleep mode %s\n", sleepMsg->on ? "on" : "off");
 
-            // The simulator has no notifications to mute: keep the state, so an
-            // app sees the same answers it would get from the watch.
-            sleepMsg->wasActive = mSleepModeActive;
-            mSleepModeActive    = sleepMsg->on;
+            // The simulator has no notifications to mute; it only keeps the
+            // app's hold, as the watch does.
+            mSleepModeHeld = sleepMsg->on;
 
             mMessageMgr.signalCompletion(msg, SDK::MessageResult::SUCCESS);
         } break;

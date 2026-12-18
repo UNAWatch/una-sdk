@@ -288,11 +288,6 @@ void MainScreen::showNapping(const CustomMessage::NapState& state)
             lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
             Draw::setHidden(mNote, false);
             break;
-        case CustomMessage::Quiet::Unsupported:
-            lv_label_set_text(mNote, "Alerts stay on");
-            lv_obj_set_style_text_color(mNote, Draw::rgb(Color::YELLOW_DARK), LV_PART_MAIN);
-            Draw::setHidden(mNote, false);
-            break;
         default:
             break;
     }
@@ -322,10 +317,6 @@ void MainScreen::showStarted(const CustomMessage::NapState& state)
         case CustomMessage::Quiet::On:
             lv_label_set_text(mNote, "Alerts muted");
             lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
-            break;
-        case CustomMessage::Quiet::Unsupported:
-            lv_label_set_text(mNote, "Alerts stay on");
-            lv_obj_set_style_text_color(mNote, Draw::rgb(Color::YELLOW_DARK), LV_PART_MAIN);
             break;
         default:
             lv_label_set_text(mNote, "");

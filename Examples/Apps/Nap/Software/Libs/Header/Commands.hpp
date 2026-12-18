@@ -28,9 +28,8 @@ constexpr SDK::MessageType::Type NAP_CONTROL = 0x00000011;
 
 /// Whether the watch is being kept quiet for the nap.
 enum class Quiet : uint8_t {
-    Off = 0,        ///< No nap, or the nap has ended.
-    On,             ///< Sleep mode is on: alerts are muted.
-    Unsupported,    ///< This firmware cannot mute alerts for an app.
+    Off = 0,        ///< No nap, the nap has ended, or the hold was not taken.
+    On,             ///< The nap holds sleep mode on: alerts are muted.
 };
 
 /// Everything the screen needs to draw.
