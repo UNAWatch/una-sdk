@@ -112,7 +112,8 @@ bool LvglHost::init()
         return false;
     }
 
-    LOG_INFO("Window %dx%d (x%d). Keys: 1=L1 2=L2 3=R1 4=R2 (q/w/e/r press, a/s/d/f release), Esc quits.\n",
+    LOG_INFO("Window %dx%d (x%d). Keys: Up/1=L1 Down/2=L2 Right/Enter/3=R1 Left/Backspc/4=R2 "
+             "(q/w/e/r press, a/s/d/f release), Esc quits.\n",
              SDK::LVGL::kDisplayWidth, SDK::LVGL::kDisplayHeight, scale);
     return true;
 }
@@ -373,11 +374,18 @@ bool LvglHost::keyToButton(int32_t key, Btn::Id& id)
     // the digit through as the click code alone.
     // Button ids follow the hardware: SW1=L1, SW2=R1, SW3=L2, SW4=R2.
     switch (key) {
-        case SDLK_1: id = Btn::Id::SW1; return true;
-        case SDLK_2: id = Btn::Id::SW3; return true;
-        case SDLK_3: id = Btn::Id::SW2; return true;
-        case SDLK_4: id = Btn::Id::SW4; return true;
-        default:     return false;
+        case SDLK_1:
+        case SDLK_UP:        id = Btn::Id::SW1; return true;   // L1
+        case SDLK_2:
+        case SDLK_DOWN:      id = Btn::Id::SW3; return true;   // L2
+        case SDLK_3:
+        case SDLK_RIGHT:
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:  id = Btn::Id::SW2; return true;   // R1
+        case SDLK_4:
+        case SDLK_LEFT:
+        case SDLK_BACKSPACE: id = Btn::Id::SW4; return true;   // R2
+        default:             return false;
     }
 }
 
