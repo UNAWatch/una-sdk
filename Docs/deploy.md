@@ -83,7 +83,8 @@
 
   ![Publish](assets/publish.png)
 
-### Via PR to https://github.com/UNAWatch/una-sdk for Open Source Apps
+### Open-Source Apps
 
-- Apply a PR to https://github.com/UNAWatch/una-sdk with changes under `Examples/Apps/`.
-  
+Keep the source in your own public repository and publish the app through the store as described above. To have it listed under [Community Apps](community-support.md#community-apps), open a pull request that adds it to that list.
+
+`Examples/Apps/` holds the apps that ship with the watch, so third-party apps are not added there.
