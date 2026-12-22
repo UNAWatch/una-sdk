@@ -80,6 +80,10 @@ private:
     lv_timer_t* mSplash = nullptr;
     /// Set by R1 on the picker: the next Napping state gets "Nap started" first.
     bool mStartRequested = false;
+    /// This screen started the nap and saw the hold taken. Reopening the app
+    /// does not show "Alerts muted": the user may have turned sleep mode off
+    /// by hand since, which ends the hold without the app hearing of it.
+    bool mQuietSeenHere = false;
 
     void hideAll();
     void setBig(const char* value, const char* unit);

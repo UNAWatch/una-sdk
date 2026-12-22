@@ -55,6 +55,9 @@ private:
     uint32_t mNextRingMs;
 
     CustomMessage::Quiet mQuiet;
+    /// A nap was started and endNap() has not run for it yet. Kept apart
+    /// from mQuiet, which stays Off when the hold was not taken.
+    bool     mNapOpen;
     /// When the last request to bring the GUI up was sent, ms.
     uint32_t mPendingRingMs;
 

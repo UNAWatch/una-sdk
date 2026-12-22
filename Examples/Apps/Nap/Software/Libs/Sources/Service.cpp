@@ -51,6 +51,7 @@ Service::Service(SDK::Kernel &kernel)
     , mPendingRing(false)
     , mNextRingMs(0)
     , mQuiet(CustomMessage::Quiet::Off)
+    , mNapOpen(false)
     , mPendingRingMs(0)
     , mWidgetActive(false)
     , mLastWidgetSec(-1)
@@ -75,7 +76,7 @@ void Service::run()
             if (static_cast<int32_t>(now - mNextRingMs) >= 0) {
                 ring();
             }
-        } else if (mNap.state() == NapSession::State::Done && mQuiet != CustomMessage::Quiet::Off) {
+        } else if (mNap.state() == NapSession::State::Done && mNapOpen) {
             // The alarm rang out unanswered: the nap is over all the same.
             endNap();
             sendState();
@@ -160,6 +161,7 @@ void Service::startNap(uint8_t presetIndex)
     }
     LOG_INFO("nap of %u min\n", static_cast<unsigned>(mNap.plannedMin()));
 
+    mNapOpen = true;
     mEstimator->onNapStart(now);
     quietOn();
     sendState();
@@ -193,6 +195,7 @@ void Service::control(CustomMessage::NapAction action)
 
 void Service::endNap()
 {
+    mNapOpen = false;
     mPendingRing = false;
     silence();
     quietOff();

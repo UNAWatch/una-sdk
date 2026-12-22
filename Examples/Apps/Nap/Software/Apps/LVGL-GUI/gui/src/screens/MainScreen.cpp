@@ -282,14 +282,10 @@ void MainScreen::showNapping(const CustomMessage::NapState& state)
     lv_obj_set_y(mNote, kNoteNapY);
     Draw::setHidden(mHintR1, false);
 
-    switch (state.quiet) {
-        case CustomMessage::Quiet::On:
-            lv_label_set_text(mNote, "Alerts muted");
-            lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
-            Draw::setHidden(mNote, false);
-            break;
-        default:
-            break;
+    if (mQuietSeenHere && state.quiet == CustomMessage::Quiet::On) {
+        lv_label_set_text(mNote, "Alerts muted");
+        lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
+        Draw::setHidden(mNote, false);
     }
 
     Draw::setHidden(mZzz, false);
@@ -313,15 +309,10 @@ void MainScreen::showStarted(const CustomMessage::NapState& state)
     lv_obj_set_y(mSub, 136);
     Draw::setHidden(mSub, false);
 
-    switch (state.quiet) {
-        case CustomMessage::Quiet::On:
-            lv_label_set_text(mNote, "Alerts muted");
-            lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
-            break;
-        default:
-            lv_label_set_text(mNote, "");
-            break;
-    }
+    // The answer to the request this screen just sent, so it is current.
+    mQuietSeenHere = (state.quiet == CustomMessage::Quiet::On);
+    lv_label_set_text(mNote, mQuietSeenHere ? "Alerts muted" : "");
+    lv_obj_set_style_text_color(mNote, Draw::rgb(Color::TEAL), LV_PART_MAIN);
     lv_obj_set_y(mNote, kNoteNapY);
     Draw::setHidden(mNote, false);
 
