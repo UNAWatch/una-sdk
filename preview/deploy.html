@@ -108,6 +108,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">How to Deploy</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#directly-onto-the-watch">Directly onto the Watch</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#copy-your-app-into-the-watch-memory-via-usb">Copy Your App into the Watch Memory via USB</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#faster-loop-with-the-cable-in-usb-serial-console">Faster Loop with the Cable In (USB Serial Console)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#troubleshooting">Troubleshooting</a></li>
 </ul>
 </li>
@@ -174,11 +175,62 @@
 <li><p>Press the top right button and check the app.</p></li>
 </ol>
 </section>
+<section id="faster-loop-with-the-cable-in-usb-serial-console">
+<h3>Faster Loop with the Cable In (USB Serial Console)<a class="headerlink" href="#faster-loop-with-the-cable-in-usb-serial-console" title="Link to this heading"></a></h3>
+<p>While the cable is in, the watch also shows up as a serial port next to the drive: <code class="docutils literal notranslate"><span class="pre">USB</span> <span class="pre">Serial</span> <span class="pre">Device</span> <span class="pre">(COMx)</span></code> on Windows, <code class="docutils literal notranslate"><span class="pre">/dev/ttyACM*</span></code> on Linux, <code class="docutils literal notranslate"><span class="pre">/dev/cu.usbmodem*</span></code> on macOS. Open it in any serial terminal:</p>
+<ul class="simple">
+<li><p><strong>Baud rate:</strong> any. It is a USB port, so the rate is ignored.</p></li>
+<li><p><strong>Line endings:</strong> commands must end with a line feed (<code class="docutils literal notranslate"><span class="pre">\n</span></code>). A lone carriage return only echoes, so set the terminal to send LF or CR+LF on Enter.</p></li>
+<li><p><strong>Prompt:</strong> <code class="docutils literal notranslate"><span class="pre">una&gt;</span></code>. Type <code class="docutils literal notranslate"><span class="pre">menu</span></code> to list the commands and <code class="docutils literal notranslate"><span class="pre">help</span> <span class="pre">&lt;command&gt;</span></code> for details.</p></li>
+</ul>
+<p><strong>Restart without a power cycle.</strong> <code class="docutils literal notranslate"><span class="pre">reset</span></code> restarts the watch. Run it instead of steps 4 to 6: copy the app, flush the drive, then <code class="docutils literal notranslate"><span class="pre">reset</span></code>, and the new app is loaded at startup.</p>
+<p><strong>Flush before <code class="docutils literal notranslate"><span class="pre">reset</span></code> or <code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">drive</span> <span class="pre">off</span></code>.</strong> Both take the drive away without an eject, as pulling the cable does. A copy can look finished while the computer still holds part of it in its write cache, so write that out first:</p>
+<ul class="simple">
+<li><p><strong>Windows (PowerShell):</strong> <code class="docutils literal notranslate"><span class="pre">Write-VolumeCache</span> <span class="pre">&lt;drive</span> <span class="pre">letter&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">Write-VolumeCache</span> <span class="pre">E</span></code></p></li>
+<li><p><strong>Linux / macOS:</strong> <code class="docutils literal notranslate"><span class="pre">sync</span></code></p></li>
+</ul>
+<p>Ejecting the drive also flushes it. On Windows, though, ejecting also disconnects the serial port until the cable is replugged.</p>
+<blockquote>
+<div><p>[!WARNING]
+Don’t type in the serial port right after the watch starts. If the port is opened within about 10 seconds of startup, any keystroke within 10 seconds of opening it puts the watch into factory test mode (prompt <code class="docutils literal notranslate"><span class="pre">una-test&gt;</span></code>). After <code class="docutils literal notranslate"><span class="pre">reset</span></code>, wait about 10 seconds from the moment the terminal reconnects before typing. Opening the port without typing only delays startup, by up to 10 seconds after the port opens.</p>
+<p>To leave test mode, type <code class="docutils literal notranslate"><span class="pre">boot</span></code> (kernel 1.8.0 and later): it restarts the watch without the test-mode window, as <a class="reference internal" href="watch-automation.html"><span class="std std-doc">Driving a watch from a computer</span></a> describes. Closing the port also restarts the watch, but that start has the window again, so a terminal that reconnects by itself and is typed in straight away lands in test mode again.</p>
+</div></blockquote>
+<p><strong>Develop without unplugging (kernel 1.8.0 and later).</strong> The <code class="docutils literal notranslate"><span class="pre">usb</span></code> command opens and closes the drive with the cable in:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Command</p></th>
+<th class="head"><p>Does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">usb</span></code></p></td>
+<td><p>Shows whether the drive is open, a computer is connected, and reopen is on</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">drive</span> <span class="pre">on</span></code></p></td>
+<td><p>Opens the drive, as plugging the cable in does</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">drive</span> <span class="pre">off</span></code></p></td>
+<td><p>Closes the drive, as unplugging does: the settings are reloaded and the apps come back. Flush the drive first (see above)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">reopen</span> <span class="pre">on|off</span></code></p></td>
+<td><p>Whether the drive also opens again after <code class="docutils literal notranslate"><span class="pre">reset</span></code> (default off). Only with the drive closed (<code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">drive</span> <span class="pre">off</span></code> first); saved in the watch’s settings</p></td>
+</tr>
+</tbody>
+</table>
+<p>The loop is then:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">una</span><span class="o">&gt;</span> <span class="n">usb</span> <span class="n">drive</span> <span class="n">on</span>      <span class="c1"># the drive opens</span>
+     <span class="o">...</span> <span class="n">copy</span> <span class="n">the</span> <span class="o">.</span><span class="n">uapp</span> <span class="n">into</span> <span class="n">Apps</span><span class="o">/&lt;</span><span class="n">AppName</span><span class="o">&gt;/</span><span class="p">,</span> <span class="n">then</span> <span class="n">flush</span> <span class="n">the</span> <span class="n">drive</span> <span class="o">...</span>
+<span class="n">una</span><span class="o">&gt;</span> <span class="n">reset</span>             <span class="c1"># the watch restarts with the new app</span>
+</pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">reopen</span> <span class="pre">off</span></code> (the default), the new app can be used with the cable in. With <code class="docutils literal notranslate"><span class="pre">usb</span> <span class="pre">reopen</span> <span class="pre">on</span></code>, the drive opens again after <code class="docutils literal notranslate"><span class="pre">reset</span></code> and apps don’t run while it is open, so unplug the cable to use the new app.</p>
+<p>Opening or closing the drive reconnects the serial port, so reopen it in your terminal afterwards. On older kernels the drive does not come back after <code class="docutils literal notranslate"><span class="pre">reset</span></code>: unplug and plug the cable in again to copy the next build.</p>
+</section>
 <section id="troubleshooting">
 <h3>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading"></a></h3>
 <ul class="simple">
 <li><p>If you do not see the app, check the hash sum of the copied file.</p></li>
-<li><p>If the error still persists, use a <strong>debug</strong> adapter to monitor the watch debug UART Tx line to see the logs.</p></li>
+<li><p>If the error still persists, use a <strong>debug</strong> adapter to monitor the watch debug UART Tx line (921600 baud, 8N1) to see the logs.</p></li>
 <li><p>If you still encounter any platform issues, please create an issue at the <a class="reference external" href="https://github.com/UNAWatch/una-sdk/issues">GitHub project issue page</a>.</p></li>
 <li><p>To discuss any issues, use <a class="reference external" href="https://github.com/UNAWatch/una-sdk/discussions">Discussions</a>.</p></li>
 </ul>
