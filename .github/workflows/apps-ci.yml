@@ -477,13 +477,26 @@ jobs:
           cd temp/apps
           zip -r "../../una-apps-${REF_NAME}.zip" .
 
+      # A release published on GitHub before the tag's build already has its
+      # notes; generating them again here would append a second copy.
+      - id: existing
+        name: Check for a release already published for the tag
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       - id: create_release
         name: Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             una-apps-${{ github.ref_name }}.zip
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.existing.outputs.exists != 'true' }}
 
       - name: Make release immutable
         run: |
