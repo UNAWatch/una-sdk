@@ -54,7 +54,7 @@ The version comes from git tags on the app's repository, read by
 - **Uncommitted changes** include untracked files, so add build output folders to `.gitignore`.
 - **Tag form:** the tag must be `apps-v<major>.<minor>.<patch>`. A plain `v1.2.0` isn't read.
 - **Setting it directly:** pass `-DBUILD_VERSION=1.2.0` when configuring; it must start with
-  `A.B.C`.
+  `A.B.C`. The version is then used as given, without `-dirty` for uncommitted changes.
 - **Range:** each of the three numbers must be 0 to 255.
 - **Windows:** the script runs under `bash`, from Git for Windows. If `bash` isn't on `PATH` the
   version falls back to `1.0.0`, or `1.0.0-dirty` with uncommitted changes.
