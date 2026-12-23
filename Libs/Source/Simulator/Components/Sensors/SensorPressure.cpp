@@ -82,7 +82,9 @@ void Pressure::sensorRefresh()
         const float base     = mPressure.getPressure() * 100.0f; // hPa to Pa
         const float altitude = mGps.getAltitude();
 
-        if (!mHasSeaLevel) {
+        // Latched with the first fix, as the watch gets its reference from
+        // the phone's position: before that the altitude is not a real one.
+        if (!mHasSeaLevel && mGps.hasFix()) {
             const float p0 = computeP0FromAltitude(base, altitude);
             if (std::isfinite(p0)) {
                 mSeaLevelPa  = p0;
@@ -91,8 +93,9 @@ void Pressure::sensorRefresh()
             }
         }
 
+        // Until then, as before: the reference follows the simulated altitude.
         float pressure = base;
-        float value    = std::numeric_limits<float>::quiet_NaN();
+        float value    = computeP0FromAltitude(base, altitude);
         if (mHasSeaLevel) {
             const float atAltitude = pressureAtAltitude(mSeaLevelPa, altitude);
             if (std::isfinite(atAltitude)) {

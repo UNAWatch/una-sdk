@@ -51,8 +51,8 @@ namespace Sensor
         float computeP0FromAltitude(float p, float altitude);
         static float pressureAtAltitude(float p0, float altitude);
 
-        /// Sea-level reference, Pa, fixed at the first sample as the phone's
-        /// reference altitude fixes it on the watch. The simulated altitude
+        /// Sea-level reference, Pa, fixed at the first sample with a GPS fix,
+        /// as the phone's reference altitude fixes it on the watch. The simulated altitude
         /// then moves the pressure, not the reference, so apps see a climb as
         /// a climb and a P0 change only as a recalibration.
         float mSeaLevelPa = 0.0f;

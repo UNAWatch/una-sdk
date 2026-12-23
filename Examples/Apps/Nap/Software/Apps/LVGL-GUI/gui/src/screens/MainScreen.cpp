@@ -146,6 +146,10 @@ void MainScreen::onKey(uint8_t code)
             break;
 
         case State::Napping:
+            // "Nap started" shows no buttons, so none act until it is gone.
+            if (mSplash) {
+                break;
+            }
             switch (code) {
                 case Btn::R1: mModel.control(NapAction::Stop); break;
                 case Btn::R2: mModel.exitApp(); break;     // the nap carries on
