@@ -27,7 +27,8 @@ cmake --build build
   examples and `OutputLVGL/` in the tutorials' LVGL projects.
 - **Generator:** `-G "Unix Makefiles"` works with `make` on Linux and macOS. On Windows use Ninja.
 - **Reconfiguring:** the version is read from git when CMake configures. After a new commit or
-  tag, rerun the `cmake -S ... -B build` step: a plain `cmake --build` keeps the old version.
+  tag, or an edit to a clean checkout, rerun the `cmake -S ... -B build` step: a plain
+  `cmake --build` keeps the old version.
 - **Clean build:** delete `build/` and configure again.
 
 The build log ends with the packer's summary. Check that `ID` matches the app's `APP_ID`:
@@ -43,12 +44,14 @@ The version comes from git tags on the app's repository, read by
 
 | Repository state | Version |
 |---|---|
-| HEAD tagged `apps-v1.2.0` | `1.2.0`, even with uncommitted changes |
+| HEAD tagged `apps-v1.2.0` | `1.2.0` |
+| HEAD tagged, plus uncommitted changes | `1.2.0-dirty` |
 | Commits after `apps-v1.2.0` | `1.2.0-<n>-<hash>`, where n is the number of commits since the tag |
 | Commits after the tag, plus uncommitted changes | `1.2.0-<n>-<hash>-dirty` |
 | No `apps-v*` tag | `0.0.0-dev` |
 | Not a git repository | `0.0.0-dev` |
 
+- **Uncommitted changes** include untracked files, so add build output folders to `.gitignore`.
 - **Tag form:** the tag must be `apps-v<major>.<minor>.<patch>`. A plain `v1.2.0` isn't read.
 - **Setting it directly:** pass `-DBUILD_VERSION=1.2.0` when configuring; it must start with
   `A.B.C`.
