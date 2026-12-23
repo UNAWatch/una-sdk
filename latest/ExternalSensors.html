@@ -235,6 +235,20 @@ log separate FIT series (e.g. <code class="docutils literal notranslate"><span c
 — do not gate HR display on it. Apps that only need BPM should stay on
 <code class="docutils literal notranslate"><span class="pre">HEART_RATE</span></code> and ignore <code class="docutils literal notranslate"><span class="pre">HEART_RATE_EX</span></code> entirely.</p>
 </section>
+<section id="beat-to-beat-intervals-optional-experimental">
+<h2>Beat-to-beat intervals (optional, experimental)<a class="headerlink" href="#beat-to-beat-intervals-optional-experimental" title="Link to this heading"></a></h2>
+<p>Some straps also report the R-R interval of each beat, which is what HRV
+metrics are computed from. <code class="docutils literal notranslate"><span class="pre">RR_INTERVAL</span></code> (0x44) is the opt-in sensor type that
+carries them, one interval per frame, parsed with
+<code class="docutils literal notranslate"><span class="pre">SDK::SensorDataParser::RrInterval</span></code>. There is no firmware producer yet, so the
+type exists to be built against, not shipped against.</p>
+<p>Subscribing does not start or reconfigure a sensor, acquire a strap, or
+guarantee intervals. Frames require an already running source that reports
+them, such as an RR-capable strap acquired with <code class="docutils literal notranslate"><span class="pre">RequestPrepare(HRM)</span></code> once a
+firmware producer exists. Receiving no frames is normal. Keep each <code class="docutils literal notranslate"><span class="pre">SOURCE</span></code>
+as a separate series; see <a class="reference internal" href="SensorsLayer.html#rr-interval-0x44"><span class="std std-ref">RR_INTERVAL</span></a> for
+the continuity contract.</p>
+</section>
 </section>
 
 

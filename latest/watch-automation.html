@@ -317,9 +317,9 @@ it sends <code class="docutils literal notranslate"><span class="pre">boot</span
 </section>
 <section id="the-serial-commands">
 <h2>The serial commands<a class="headerlink" href="#the-serial-commands" title="Link to this heading"></a></h2>
-<p>The tool uses the <code class="docutils literal notranslate"><span class="pre">dev</span></code> command of the watch’s USB serial console (115200 8N1; send lines ending
-in LF). Other tools can use it directly. Each command ends with a line <code class="docutils literal notranslate"><span class="pre">#OK</span> <span class="pre">...</span></code> or
-<code class="docutils literal notranslate"><span class="pre">#ERR</span> <span class="pre">&lt;reason&gt;</span></code>.</p>
+<p>The tool uses the <code class="docutils literal notranslate"><span class="pre">dev</span></code> command of the watch’s USB serial console (any baud rate, as it is a USB
+port and the rate is ignored; send lines ending in LF). Other tools can use it directly. Each
+command ends with a line <code class="docutils literal notranslate"><span class="pre">#OK</span> <span class="pre">...</span></code> or <code class="docutils literal notranslate"><span class="pre">#ERR</span> <span class="pre">&lt;reason&gt;</span></code>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command</p></th>

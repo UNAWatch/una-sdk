@@ -1,6 +1,7 @@
 {
-  "latest": "sdk-v1.8.0",
+  "latest": "sdk-v1.9.0",
   "versions": [
+    "sdk-v1.9.0",
     "sdk-v1.8.0",
     "sdk-v1.7.0",
     "sdk-v1.6.2",
