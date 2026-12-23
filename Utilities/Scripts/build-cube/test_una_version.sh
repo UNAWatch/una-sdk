@@ -148,4 +148,16 @@ expect_version "tag with a changed file" "1.2.3-dirty"
 git -C "$repo" add file.txt
 expect_version "tag with a staged change" "1.2.3-dirty"
 
+# The same after a commit on top of the tag.
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+  commit -q -m "change"
+after="1.2.3-1-$(git -C "$repo" rev-parse --short=7 HEAD)"
+expect_version "clean commit after the tag" "$after"
+rm "$repo/file.txt"
+git -C "$repo" -c core.autocrlf=true checkout -q -- file.txt
+touch -t 200101010000 "$repo/file.txt"
+expect_version "commit after the tag checked out with CRLF line endings" "$after"
+printf 'three\n' > "$repo/file.txt"
+expect_version "commit after the tag with a changed file" "$after-dirty"
+
 exit "$status"

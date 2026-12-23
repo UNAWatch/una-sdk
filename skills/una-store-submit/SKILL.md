@@ -114,8 +114,8 @@ The release build must come from a committed, tagged state:
 
 1. Commit the manifest and any last changes.
 2. `git status` is clean: no uncommitted changes. A tagged commit with uncommitted
-   changes or untracked files builds as `<version>-dirty`. The version is read when CMake
-   configures, so it doesn't show changes made after that.
+   changes or untracked files builds as `<version>-dirty`, unless `BUILD_VERSION` is set. The
+   version is read when CMake configures, so it doesn't show changes made after that.
 3. Tag the release commit `apps-v<major>.<minor>.<patch>`, for example `apps-v1.2.0`. Pushing
    the tag is the developer's call.
 4. Build from scratch: delete `build/`, configure, build (skill `una-build-uapp`).
