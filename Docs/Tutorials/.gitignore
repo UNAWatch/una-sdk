@@ -1,3 +1,7 @@
 # The LVGL simulators' mock file system: each writes the files its app
 # creates (settings.json, app_config.json, ...) to <tutorial>/Software/Output.
 */Software/Output/
+
+# Build folders made in the tutorial's own folder, as each ARCHITECTURE.md describes.
+/*/build/
+/*/build-*/

@@ -113,9 +113,9 @@ python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check a
 The release build must come from a committed, tagged state:
 
 1. Commit the manifest and any last changes.
-2. `git status` is clean: no uncommitted changes. Check it yourself: a tagged commit builds
-   with the plain version even when the working tree has changes, so the version alone doesn't
-   prove the build is clean.
+2. `git status` is clean: no uncommitted changes. A tagged commit with uncommitted
+   changes or untracked files builds as `<version>-dirty`. The version is read when CMake
+   configures, so it doesn't show changes made after that.
 3. Tag the release commit `apps-v<major>.<minor>.<patch>`, for example `apps-v1.2.0`. Pushing
    the tag is the developer's call.
 4. Build from scratch: delete `build/`, configure, build (skill `una-build-uapp`).

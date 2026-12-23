@@ -142,6 +142,17 @@ if git rev-parse --git-dir > /dev/null 2>&1; then
     if [ "$TAG" != "failed" ]; then
       BUILD_VERSION=$(normalize_tag_version "$TAG")
       log "BUILD_VERSION set to TAG: $BUILD_VERSION"
+      # A changed tree is not the release. Untracked files count too: apps glob
+      # their sources, so a new file is built without any tracked file changing.
+      # autocrlf=input makes a Windows checkout compare clean in a Linux
+      # container, which would otherwise see every CRLF file as changed.
+      if ! changes=$(git -c core.autocrlf=input status --porcelain 2>/dev/null); then
+        log "git status failed, appending '-dirty'"
+        BUILD_VERSION="${BUILD_VERSION}-dirty"
+      elif [ -n "$changes" ]; then
+        log "Uncommitted changes on the tag, appending '-dirty': $changes"
+        BUILD_VERSION="${BUILD_VERSION}-dirty"
+      fi
     fi
   else
     log "Not on exact tag"
