@@ -294,6 +294,9 @@ private:
     ::App::SensorListener         mSrvSensorListener;
     GlanceUpdateHandler           mGlanceUpdateHandler;
     std::atomic<bool>             mRunning{true};
+    /// Whether the app holds sleep mode (REQUEST_SLEEP_MODE_SET); the
+    /// simulator mutes nothing.
+    bool                          mSleepModeHeld{false};
 };
 
 } // namespace App

@@ -373,6 +373,43 @@ static_assert(sizeof(RequestBacklightSet) == 40, "RequestBacklightSet size must 
 #endif
 
 /**
+ * @brief Sleep mode request
+ *
+ * Turns the watch's sleep mode on or off, as the Sleep entry of the top menu
+ * does: on, it mutes alerts (phone notifications, calls) and stops lift-to-
+ * wake; off, it puts back the mute the user had before. It is for an app the
+ * user has asked to keep the watch quiet for a while, such as a nap timer.
+ *
+ * The app's own buzzer and vibration are not muted by it, so an alarm the app
+ * raises at the end still sounds.
+ *
+ * The kernel keeps a hold per app rather than switching the setting itself:
+ * on adds the sending app's hold, off releases it, and so does the app
+ * stopping for any reason (closed, evicted for memory, crashed). Sleep mode is
+ * on while any app holds it or the user or the schedule has it on. When the
+ * last hold goes it returns to what the user or the schedule wants, including
+ * a change they made while the app held it, so an app never has to remember
+ * what it found. Turning sleep mode off by hand from the top menu ends every
+ * hold. Asking for the state the app's hold is already in changes nothing.
+ *
+ * Needs KERNEL_INTERFACE_VERSION 4; an app built with this SDK does not start
+ * on an older kernel.
+ */
+struct RequestSleepModeSet : public MessageBase {
+    bool    on;             // Request: hold sleep mode on (true) or release (false)
+    uint8_t reserved[3];
+
+    explicit RequestSleepModeSet(bool on = false)
+        : MessageBase(MessageType::REQUEST_SLEEP_MODE_SET)
+        , on(on)
+        , reserved {}
+    {}
+};
+#if __SIZEOF_POINTER__ == 4
+static_assert(sizeof(RequestSleepModeSet) == 36, "RequestSleepModeSet size must be 36 bytes");
+#endif
+
+/**
  * @brief Buzzer play request
  *
  * Play buzzer pattern.

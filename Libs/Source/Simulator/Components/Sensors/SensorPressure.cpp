@@ -12,6 +12,9 @@
 
 #define LOG_MODULE_PRX      "Pressure"
 #define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
+#include <cmath>
+#include <limits>
+
 #include "SDK/UnaLogger/Logger.h"
 
 #include "SDK/Simulator/Components/Sensors/SensorPressure.hpp"
@@ -76,11 +79,30 @@ void Pressure::sensorRefresh()
     if (mTimer.check()) {
         LOG_DEBUG("ENTRY\n");
 
-        float pressure = mPressure.getPressure();
-        float altitude = mGps.getAltitude();
+        const float base     = mPressure.getPressure() * 100.0f; // hPa to Pa
+        const float altitude = mGps.getAltitude();
 
-        pressure *= 100; //convert to Pascals
-        float value = computeP0FromAltitude(pressure, altitude);
+        // Latched with the first fix, as the watch gets its reference from
+        // the phone's position: before that the altitude is not a real one.
+        if (!mHasSeaLevel && mGps.hasFix()) {
+            const float p0 = computeP0FromAltitude(base, altitude);
+            if (std::isfinite(p0)) {
+                mSeaLevelPa  = p0;
+                mBasePa      = base;
+                mHasSeaLevel = true;
+            }
+        }
+
+        // Until then, as before: the reference follows the simulated altitude.
+        float pressure = base;
+        float value    = computeP0FromAltitude(base, altitude);
+        if (mHasSeaLevel) {
+            const float atAltitude = pressureAtAltitude(mSeaLevelPa, altitude);
+            if (std::isfinite(atAltitude)) {
+                pressure = atAltitude + (base - mBasePa);
+            }
+            value = mSeaLevelPa;
+        }
         
         //if (mProvider.getPressure(pressure)) {
             auto& sample = mDriver.getDataSample();
@@ -113,6 +135,16 @@ float Pressure::computeP0FromAltitude(float p, float altitude)
     static constexpr float n = 5.255877f; // = 1 / inv_n
 
     return p / std::pow(x, n);
+}
+
+float Pressure::pressureAtAltitude(float p0, float altitude)
+{
+    const float x = 1.0f - (altitude / 44330.0f);
+    if (!(p0 > 0.0f) || !(x > 0.0f)) {
+        return std::numeric_limits<float>::quiet_NaN();
+    }
+    static constexpr float n = 5.255877f;
+    return p0 * std::pow(x, n);
 }
 
 } /* namespace Sensor */

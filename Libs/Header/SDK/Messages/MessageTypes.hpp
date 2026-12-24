@@ -87,6 +87,9 @@ namespace MessageType {
     constexpr Type REQUEST_BUZZER_PLAY          = 0x02090000; // Play buzzer pattern
     constexpr Type REQUEST_VIBRO_PLAY           = 0x020A0000; // Play vibro pattern
 
+    // Do-not-disturb
+    constexpr Type REQUEST_SLEEP_MODE_SET       = 0x020B0000; // Turn the watch's sleep mode on or off
+
 
     // System events
     constexpr Type EVENT_SYSTEM_POWER_LOW       = 0x03010000;

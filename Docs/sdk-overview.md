@@ -275,6 +275,7 @@ REQUEST_DISPLAY_CONFIG       // Get screen dimensions
 REQUEST_BACKLIGHT_SET        // Set screen brightness
 REQUEST_VIBRO_PLAY           // Trigger vibration
 REQUEST_BUZZER_PLAY          // Trigger sound
+REQUEST_SLEEP_MODE_SET       // Hold the watch's sleep mode on, or release it (ABI 4)
 
 // Sensor Messages
 REQUEST_SENSOR_LAYER_GET_DEFAULT // Request default sensor
