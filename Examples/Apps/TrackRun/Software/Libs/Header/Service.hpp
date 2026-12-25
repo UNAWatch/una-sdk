@@ -30,6 +30,7 @@
 #include "SettingsSerializer.hpp"
 #include "ActivitySummarySerializer.hpp"
 #include "ActivityWriter.hpp"
+#include "SDK/Fit/ActivitySession.hpp"
 #include "Commands.hpp"
 #include "RunAlerts.hpp"
 #include "WristTiltDetector.hpp"
@@ -114,6 +115,15 @@ private:
     ActivitySummary           mSummarySent;
     ActivitySummarySerializer mActivitySummarySerializer;
     ActivityWriter            mActivityWriter;
+    friend class SDK::Fit::ActivitySession;
+    bool mAwaitingResume = false;
+    bool mLeaving = false;
+
+    template<class Archive> void sportFields(Archive& a) {
+        a(mLapCarryMs);
+        a(mRunLane, mLaneMin, mLaneMax, mNotStandard);
+        a.list(mSummary.laps, [&](auto& lap) { a(lap.duration, lap.distance, lap.paceAvg); });
+    }
     SDK::TrackMapBuilder      mTrackMapBuilder;
 
     // -- Sensors --------------------------------------------------------------

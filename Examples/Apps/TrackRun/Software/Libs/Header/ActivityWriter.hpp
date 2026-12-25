@@ -24,7 +24,9 @@
  * @class ActivityWriter
  * @brief Serializes activity data to a FIT file.
  */
+namespace SDK::Fit { class ActivitySession; }
 class ActivityWriter {
+    friend class SDK::Fit::ActivitySession;
 public:
     struct AppInfo {
         std::time_t timestamp  = 0;  // UTC
@@ -139,6 +141,10 @@ public:
     /// Safe (returns false, no side effects) when no marker is present. Must run
     /// before any new activity is started.
     bool recoverInterrupted();
+    void closePending() {
+        mFit.reset();
+        if (mFile && mFile->isOpen()) mFile->close();
+    }
 
     /// The .fit being written (between start() and stop()), else nullptr. The
     /// GPS trace takes its stamp from it, so the two files pair.

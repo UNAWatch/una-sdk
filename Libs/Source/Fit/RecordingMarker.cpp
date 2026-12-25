@@ -221,6 +221,7 @@ RecordingMarker::RecoverResult RecordingMarker::recover()
             // because recover() is idempotent on an already-finalized file.
             return result;
         }
+        if (!publish(fitPath)) return result;
         result.recovered = true;
         result.path      = fitPath;
     }
@@ -229,6 +230,15 @@ RecordingMarker::RecoverResult RecordingMarker::recover()
     // is given up on cleanly so the next boot does not retry forever).
     remove();
     return result;
+}
+
+bool RecordingMarker::publish(std::string& path)
+{
+    if (path.size() < 4 || path.compare(path.size() - 4, 4, ".rsm") != 0) return true;
+    auto target = path.substr(0, path.size() - 4) + ".fit";
+    if (mFs.exist(target.c_str()) || !mFs.rename(path.c_str(), target.c_str())) return false;
+    path = target;
+    return true;
 }
 
 }  // namespace SDK::Fit

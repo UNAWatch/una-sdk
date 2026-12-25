@@ -20,6 +20,7 @@ public:
 
     /// Shows the Lap item (and enables R2) when @p lap, and End workout
     /// while a structured workout runs.
+    void hideLater(bool hide) { mHideLater = hide; }
     void setMode(bool lap, bool workout);
     void setUnitsImperial(bool isImperial);
     void setTimer(std::time_t sec);
@@ -45,7 +46,11 @@ protected:
     touchgfx::Callback<TrackActionView, int16_t>                      mCarouselCb;
 
     /// The item shown in row @p row.
+    bool mConfirmLater = false;
+    int16_t mPreviousCount = 0;
+    void confirmLater(bool show);
     uint16_t itemAt(int16_t row) const;
+    bool     mHideLater = false;
     bool     mLapShown    = true;
     bool     mWorkoutMode = false;
 

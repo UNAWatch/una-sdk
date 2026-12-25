@@ -9,7 +9,7 @@ void TrackActionPresenter::activate()
 {
     view.setUnitsImperial(model->isUnitsImperial());
     // Lap is taken only once per pause.
-    view.setLapShown(!model->isPausedLapTaken());
+    view.setLapShown(!model->awaitingResume() && !model->isPausedLapTaken());
     onTrackData(model->getTrackData());
 
     // Reset idle timer

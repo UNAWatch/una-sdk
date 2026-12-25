@@ -151,7 +151,18 @@ public:
      */
     T getTrailingPause() const;
 
+    template<class Archive> void sessionFields(Archive& a) {
+        a(mValueActive, mValueTotal, mLapValueActive, mLapValueTotal);
+        a(mBaseValue, mBaseValueTotal, mLapBaseValue, mLapBaseValueTotal);
+        a(mLastValidValue, mPauseStartValue, mIsInitialized, mIsPaused);
+        a(mHasData, mHasLapData);
+    }
+
+    // A newly subscribed cumulative sensor may restart at any value.
+    void rebaseNextSample() { mRebase = true; }
+
 private:
+    bool mRebase = false;
     T    mValueActive;        /* Accumulated active value from start (excluding pauses) */
     T    mValueTotal;         /* Accumulated total value from start (including pauses) */
     T    mLapValueActive;     /* Accumulated active value for current lap */
@@ -211,6 +222,7 @@ void MonotonicCounter<T>::init()
 template<typename T>
 void MonotonicCounter<T>::reset()
 {
+    mRebase = false;
     mValueActive       = T{};
     mValueTotal        = T{};
     mLapValueActive    = T{};
@@ -267,6 +279,17 @@ template<typename T>
 void MonotonicCounter<T>::add(T currentValue)
 {
     if (!mIsInitialized) {
+        return;
+    }
+
+    if (mRebase) {
+        mRebase = false;
+        mBaseValue = currentValue - mValueActive;
+        mBaseValueTotal = currentValue - mValueTotal;
+        mLapBaseValue = currentValue - mLapValueActive;
+        mLapBaseValueTotal = currentValue - mLapValueTotal;
+        mLastValidValue = mPauseStartValue = currentValue;
+        mHasData = true;
         return;
     }
 

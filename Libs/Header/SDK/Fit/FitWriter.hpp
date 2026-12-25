@@ -110,6 +110,17 @@ public:
     /// Back-patch the header data size and append the trailing file CRC.
     bool finish();
 
+    // Continue the same stream without writing another FIT header.
+    template<class Archive> void sessionFields(Archive& a) {
+        a(mProtocolVersion, mProfileVersion, mBegun);
+        for (unsigned i = 0; i < 16; ++i) {
+            uint32_t size = mExpected[i];
+            a(mDefined[i], size);
+            mExpected[i] = size;
+        }
+        if (!mBegun) mOk = false;
+    }
+
     bool ok() const { return mOk; }
 
     /// Recover a FIT file that was streamed but never finish()ed (e.g. power

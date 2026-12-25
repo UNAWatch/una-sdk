@@ -67,7 +67,8 @@ private:
     FrontendHeap() : FrontendHeapBase(presenters, views, transitions, app),
                      app(model, *this)
     {
-        gotoStartScreen(app);
+        if (model.awaitingResume()) app.gotoTrackActionScreenNoTransition();
+        else gotoStartScreen(app);
     }
 };
 

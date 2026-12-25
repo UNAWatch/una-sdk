@@ -31,6 +31,9 @@ public:
     virtual void onLapChanged(uint8_t lapEnd) override;
 
     void resumeTrack();
+    void suspendTrack() { model->suspendTrack(); }
+    bool awaitingResume() const { return model->awaitingResume(); }
+    bool suspendFailed() const { return model->suspendFailed(); }
     void saveLap();
 
     /** Select which action the shared hold-confirm screen will perform. */

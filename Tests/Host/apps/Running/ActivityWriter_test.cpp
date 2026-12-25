@@ -8,6 +8,11 @@
 #include "ActivityWriter.hpp"
 #include "KernelTestDoubles.hpp"
 #include "SDK/Fit/FitProfile.hpp"
+#include "SDK/Fit/ActivitySession.hpp"
+#include "SDK/Metrics/MonotonicCounter.hpp"
+#include "SDK/Metrics/DeltaCounter.hpp"
+#include "SDK/Metrics/VariableCounter.hpp"
+#include "SDK/TrackMap/TrackMapBuilder.hpp"
 #include "SDK/Workout/Intervals.hpp"
 #include "fit/FitReader.hpp"
 
@@ -22,12 +27,12 @@ namespace fit = SDK::Fit;
 
 namespace {
 
-std::string findFitPath(const SDK::TestSupport::InMemoryFileSystem& fs)
+std::string findFitPath(const SDK::TestSupport::InMemoryFileSystem& fs, const char* suffix = ".fit")
 {
     for (const auto& kv : fs.files) {
         const std::string& path = kv.first;
         if (kv.second.exists && path.size() > 4
-            && path.compare(path.size() - 4, 4, ".fit") == 0) {
+            && path.compare(path.size() - 4, 4, suffix) == 0) {
             return path;
         }
     }
@@ -156,7 +161,7 @@ TEST(RunningActivityWriter, FlushCadence)
     info.appID     = "running";
     w.start(info);
 
-    const std::string fitPath = findFitPath(fx.fileSystem);
+    const std::string fitPath = findFitPath(fx.fileSystem, ".rsm");
     ASSERT_FALSE(fitPath.empty());
     const size_t afterStart = fx.fileSystem.flushCounts[fitPath];
     EXPECT_EQ(afterStart, 1u) << "start() flushes the .fit once (header + defs)";
@@ -485,9 +490,9 @@ TEST(RunningActivityWriter, WritesTheWorkoutFollowed)
 
 namespace {
 
-bool endsWithFit(const std::string& path)
+bool isStaged(const std::string& path)
 {
-    return path.size() > 4 && path.compare(path.size() - 4, 4, ".fit") == 0;
+    return path.size() > 4 && path.compare(path.size() - 4, 4, ".rsm") == 0;
 }
 
 uint32_t markerOffset(SDK::TestSupport::InMemoryFileSystem& fs)
@@ -561,7 +566,7 @@ TEST(RunningActivityWriter, FailedFirstFlushStillCreatesMarker)
     SDK::TestSupport::KernelFixture fx;
     ActivityWriter w(fx.kernel, "Activity");
 
-    fx.fileSystem.flushGate = [](const std::string& path) { return !endsWithFit(path); };
+    fx.fileSystem.flushGate = [](const std::string& path) { return !isStaged(path); };
     ActivityWriter::AppInfo info;
     info.timestamp = 1782475200;
     info.appID     = "running";
@@ -594,7 +599,7 @@ TEST(RunningActivityWriter, RecoveryBeforeNextStartKeepsFailedSave)
     w.start(info);
     w.addRecord(hrRecord(info.timestamp));
     w.addLap(lapAt(info.timestamp + 1, info.timestamp));
-    const std::string firstFit = findFitPath(fx.fileSystem);
+    const std::string firstFit = findFitPath(fx.fileSystem, ".rsm");
 
     fx.fileSystem.failWritesAfterBytes = fx.fileSystem.bytesWritten;
     ActivityWriter::TrackData track;
@@ -609,7 +614,7 @@ TEST(RunningActivityWriter, RecoveryBeforeNextStartKeepsFailedSave)
     w.start(info);
 
     const std::vector<uint8_t> first = [&] {
-        const std::string s = fx.fileSystem.readFile(firstFit);
+        const std::string s = fx.fileSystem.readFile(firstFit.substr(0, firstFit.size() - 4) + ".fit");
         return std::vector<uint8_t>(s.begin(), s.end());
     }();
     testfit::FitReader r(first);
@@ -636,14 +641,14 @@ TEST(RunningActivityWriter, RecoveryClosesTheHandleAFailedSaveLeftOpen)
     w.start(info);
     w.addRecord(hrRecord(info.timestamp));
     w.addLap(lapAt(info.timestamp + 1, info.timestamp));
-    const std::string fitPath = findFitPath(fx.fileSystem);
+    const std::string fitPath = findFitPath(fx.fileSystem, ".rsm");
 
     // Fail stop()'s own close of the finished .fit, once. finish() closes the
     // file internally too, but before it is CRC-complete.
     bool failed = false;
     auto& fs    = fx.fileSystem;
     fs.closeGate = [&failed, &fs](const std::string& path) {
-        if (failed || !endsWithFit(path)) {
+        if (failed || !isStaged(path)) {
             return true;
         }
         const std::string s = fs.readFile(path);
@@ -675,7 +680,7 @@ TEST(RunningActivityWriter, DiscardDeletesFitAndMarker)
     info.appID     = "running";
     w.start(info);
     w.addRecord(hrRecord(info.timestamp));
-    const std::string fitPath = findFitPath(fx.fileSystem);
+    const std::string fitPath = findFitPath(fx.fileSystem, ".rsm");
 
     w.discard();
     EXPECT_FALSE(fx.fileSystem.exist(fitPath.c_str()));
@@ -687,12 +692,12 @@ TEST(RunningActivityWriter, StartReturnsFalseWhenTheFileCannotBeCreated)
     SDK::TestSupport::KernelFixture fx;
     ActivityWriter w(fx.kernel, "Activity");
 
-    fx.fileSystem.failWriteOpenSuffix = ".fit";
+    fx.fileSystem.failWriteOpenSuffix = ".rsm";
     ActivityWriter::AppInfo info;
     info.timestamp = 1782475200;
     info.appID     = "running";
     EXPECT_FALSE(w.start(info));
-    EXPECT_TRUE(findFitPath(fx.fileSystem).empty());
+    EXPECT_TRUE(findFitPath(fx.fileSystem, ".rsm").empty());
     EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
 }
 
@@ -708,13 +713,13 @@ TEST(RunningActivityWriter, StartReturnsFalseAndDeletesTheFileWhenTheHeaderFails
     info.timestamp = 1782475200;
     info.appID     = "running";
     EXPECT_FALSE(w.start(info));
-    EXPECT_TRUE(findFitPath(fx.fileSystem).empty()) << "the unwritten .fit is deleted";
+    EXPECT_TRUE(findFitPath(fx.fileSystem, ".rsm").empty()) << "the unwritten .fit is deleted";
     EXPECT_FALSE(fx.fileSystem.exist(kMarkerPath));
 
     // Storage works again: the next start succeeds.
     fx.fileSystem.failWritesAfterBytes = static_cast<size_t>(-1);
     EXPECT_TRUE(w.start(info));
-    EXPECT_FALSE(findFitPath(fx.fileSystem).empty());
+    EXPECT_FALSE(findFitPath(fx.fileSystem, ".rsm").empty());
 }
 
 // A discarded run whose delete fails is deleted at the next recovery, not
@@ -730,10 +735,10 @@ TEST(RunningActivityWriter, DiscardWithFailedDeleteRetriesAtNextRecovery)
         w.start(info);
         w.addRecord(hrRecord(info.timestamp));
 
-        fx.fileSystem.removeGate = [](const std::string& path) { return !endsWithFit(path); };
+        fx.fileSystem.removeGate = [](const std::string& path) { return !isStaged(path); };
         w.discard();
     }
-    const std::string fitPath = findFitPath(fx.fileSystem);
+    const std::string fitPath = findFitPath(fx.fileSystem, ".rsm");
     ASSERT_FALSE(fitPath.empty()) << "the delete failed";
     ASSERT_TRUE(fx.fileSystem.exist(kMarkerPath));
 
@@ -761,7 +766,7 @@ TEST(RunningActivityWriter, DiscardWithFailedMarkRemovesMarkerBeforeClose)
     bool  markerAtClose = true;
     fs.failRenames      = true;   // the marker's rotate-and-rename fails
     fs.closeGate        = [&markerAtClose, &fs](const std::string& path) {
-        if (endsWithFit(path)) {
+        if (isStaged(path)) {
             fit::RecordingMarker m(fs, "Activity");
             std::string p;
             uint32_t    offset = 0;
@@ -772,7 +777,7 @@ TEST(RunningActivityWriter, DiscardWithFailedMarkRemovesMarkerBeforeClose)
     w.discard();
 
     EXPECT_FALSE(markerAtClose) << "no readable marker while the .fit closes";
-    EXPECT_TRUE(findFitPath(fs).empty()) << "the discarded run is deleted";
+    EXPECT_TRUE(findFitPath(fs, ".rsm").empty()) << "the discarded run is deleted";
 }
 
 // +180 degrees is one past INT32_MAX semicircles; it is written as -180, the
@@ -812,4 +817,105 @@ TEST(RunningActivityWriter, Longitude180IsWrittenAsMinus180)
     EXPECT_EQ(lon(0), std::numeric_limits<int32_t>::min());
     EXPECT_EQ(lon(1), std::numeric_limits<int32_t>::min());
     EXPECT_EQ(lon(2), static_cast<int32_t>(179.5 * (2147483648.0 / 180.0)));
+}
+
+namespace {
+struct SessionHarness {
+    SDK::Kernel& mKernel;
+    ActivityWriter mActivityWriter;
+    SDK::Metric::MonotonicCounter<std::time_t> mTimeCounter;
+    SDK::Metric::MonotonicCounter<float> mDistanceCounter;
+    SDK::Metric::DeltaCounter mAltitudeCounter;
+    SDK::Metric::VariableCounter mSpeedCounter, mHrCounter;
+    SDK::TrackMapBuilder mTrackMapBuilder;
+    bool mSessionNotEmpty = true, mLapNotEmpty = true;
+    std::time_t mPausedLapUtc = 0, mLapPauseCarrySec = 0;
+    struct { uint32_t lapNum = 0; } mTrackData;
+    explicit SessionHarness(SDK::Kernel& kernel)
+        : mKernel(kernel), mActivityWriter(kernel, "Activity") {}
+    template<class A> void sportFields(A&) {}
+    void start() {
+        ActivityWriter::AppInfo info{};
+        info.timestamp = 1782475200;
+        info.appID = "running";
+        ASSERT_TRUE(mActivityWriter.start(info));
+        mActivityWriter.addRecord(hrRecord(info.timestamp));
+        mActivityWriter.pause(info.timestamp + 10);
+        mTimeCounter.init();
+        mTimeCounter.add(info.timestamp);
+        mTimeCounter.add(info.timestamp + 10);
+        mTimeCounter.pause();
+        mDistanceCounter.init();
+        mDistanceCounter.add(500);
+        mDistanceCounter.add(590);
+        mDistanceCounter.pause();
+    }
+};
+}
+
+TEST(ResumeLater, ReopenTwiceAndPublishOneValidFile)
+{
+    SDK::TestSupport::KernelFixture fx;
+    {
+        SessionHarness s(fx.kernel);
+        s.start();
+        ASSERT_TRUE(fit::ActivitySession::suspend(s));
+    }
+    EXPECT_TRUE(findFitPath(fx.fileSystem).empty());
+    ASSERT_TRUE(fit::ActivitySession::pending(fx.fileSystem));
+    {
+        SessionHarness s(fx.kernel);
+        ASSERT_TRUE(fit::ActivitySession::restore(s));
+        s.mActivityWriter.closePending();
+    }
+    SessionHarness s(fx.kernel);
+    ASSERT_TRUE(fit::ActivitySession::restore(s));
+    ASSERT_TRUE(fit::ActivitySession::consume(fx.fileSystem));
+    s.mTimeCounter.add(1782475300);
+    s.mTimeCounter.resume();
+    s.mTimeCounter.add(1782475310);
+    EXPECT_EQ(s.mTimeCounter.getValueActive(), 20);
+    EXPECT_EQ(s.mTimeCounter.getValueTotal(), 110);
+    s.mDistanceCounter.rebaseNextSample();
+    s.mDistanceCounter.resume();
+    s.mDistanceCounter.add(1);
+    s.mDistanceCounter.add(11);
+    EXPECT_FLOAT_EQ(s.mDistanceCounter.getValueActive(), 100);
+    s.mActivityWriter.resume(1782475300);
+    s.mActivityWriter.addRecord(hrRecord(1782475301));
+    s.mActivityWriter.pause(1782475310);
+    ActivityWriter::TrackData track{};
+    track.timeStart = 1782475200;
+    track.timestamp = 1782475310;
+    track.duration = 20;
+    track.elapsed = 110;
+    ASSERT_TRUE(s.mActivityWriter.stop(track));
+    testfit::FitReader r(findFitFile(fx.fileSystem));
+    ASSERT_TRUE(r.ok());
+    EXPECT_TRUE(r.crcValid());
+    EXPECT_EQ(r.withGlobal(20).size(), 2u);
+    EXPECT_EQ(r.withGlobal(18).size(), 1u);
+    EXPECT_EQ(r.withGlobal(0).size(), 1u);
+    EXPECT_FALSE(fit::ActivitySession::pending(fx.fileSystem));
+    EXPECT_TRUE(findFitPath(fx.fileSystem, ".rsm").empty());
+}
+
+TEST(ResumeLater, FailedCheckpointCanRetryAndCorruptionCannotAppend)
+{
+    SDK::TestSupport::KernelFixture fx;
+    SessionHarness s(fx.kernel);
+    s.start();
+    fx.fileSystem.failWriteOpenSuffix = ".suspending";
+    EXPECT_FALSE(fit::ActivitySession::suspend(s));
+    EXPECT_FALSE(fit::ActivitySession::pending(fx.fileSystem));
+    fx.fileSystem.failWriteOpenSuffix = "";
+    ASSERT_TRUE(fit::ActivitySession::suspend(s));
+    auto path = findFitPath(fx.fileSystem, ".rsm");
+    auto before = fx.fileSystem.readFile(path);
+    ASSERT_TRUE(fx.fileSystem.remove(kMarkerPath));
+    fx.fileSystem.remove("Activity/.recording.bak");
+    SessionHarness restored(fx.kernel);
+    EXPECT_FALSE(fit::ActivitySession::restore(restored));
+    EXPECT_EQ(before, fx.fileSystem.readFile(path));
+    EXPECT_TRUE(fit::ActivitySession::pending(fx.fileSystem));
 }

@@ -54,7 +54,8 @@ void TrackActionView::setPositionId(uint16_t id)
 void TrackActionView::setLapShown(bool lap)
 {
     mLapShown = lap;
-    menuLayout.getButtons().setR2(lap ? Buttons::AMBER : Buttons::NONE);
+    menuLayout.getButtons().setR2(presenter->awaitingResume() ? Buttons::WHITE :
+                                  (lap ? Buttons::AMBER : Buttons::NONE));
     menuLayout.setNumberOfItems(lap ? Menu::ID_COUNT : Menu::ID_COUNT - 1);
     menuLayout.invalidate();
 }
@@ -124,6 +125,7 @@ void TrackActionView::updateItem(MainMenuItem& item, int16_t index)
 {
     static const TypedTextId sIds[Menu::ID_COUNT] = {
         T_TEXT_RESUME,
+    TYPED_TEXT_INVALID,
         T_TEXT_LAP,
         T_TEXT_SUMMARY,
         T_TEXT_SAVE,
@@ -133,7 +135,19 @@ void TrackActionView::updateItem(MainMenuItem& item, int16_t index)
     if (index < 0 || index >= menuLayout.getNumberOfItems()) return;
 
     MenuItemConfig cfg;
+    if (mConfirmLater) {
+        cfg.msgChar = index == 0 ? "No" : "Yes";
+        item.apply(cfg);
+        return;
+    }
     cfg.msgId = sIds[itemAt(index)];
+    if (itemAt(index) == Menu::ID_LATER) {
+        cfg.msgChar = presenter->suspendFailed() ? "Retry save" :
+            (presenter->awaitingResume() ? "Keep for later" : "Resume Later");
+    } else if (itemAt(index) == Menu::ID_RESUME && presenter->awaitingResume()) {
+        cfg.msgId = TYPED_TEXT_INVALID;
+        cfg.msgChar = "Resume?";
+    }
     item.apply(cfg);
 }
 
@@ -141,6 +155,7 @@ void TrackActionView::updateCenterItem(MainMenuCenterItem& item, int16_t index)
 {
     static const TypedTextId sIds[Menu::ID_COUNT] = {
         T_TEXT_RESUME,
+    TYPED_TEXT_INVALID,
         T_TEXT_LAP,
         T_TEXT_SUMMARY,
         T_TEXT_SAVE,
@@ -150,7 +165,21 @@ void TrackActionView::updateCenterItem(MainMenuCenterItem& item, int16_t index)
     if (index < 0 || index >= menuLayout.getNumberOfItems()) return;
 
     MenuItemConfig cfg;
+    if (mConfirmLater) {
+        cfg.msgChar = index == 0 ? "No" : "Yes";
+        item.apply(cfg);
+        return;
+    }
     cfg.msgId = sIds[itemAt(index)];
+    if (itemAt(index) == Menu::ID_LATER) {
+        // Keep the longer label clear of the left scroll indicator.
+        cfg.msgIdType = T_TMP_SEMIBOLD_25;
+        cfg.msgChar = presenter->suspendFailed() ? "Retry save" :
+            (presenter->awaitingResume() ? "Keep for later" : "Resume Later");
+    } else if (itemAt(index) == Menu::ID_RESUME && presenter->awaitingResume()) {
+        cfg.msgId = TYPED_TEXT_INVALID;
+        cfg.msgChar = "Resume?";
+    }
     item.apply(cfg);
 }
 
@@ -214,8 +243,38 @@ void TrackActionView::onCarouselUpdate(int16_t index)
 
 // ---- Input -----------------------------------------------------------------
 
+void TrackActionView::confirmLater(bool show)
+{
+    mConfirmLater = show;
+    if (show) mPreviousCount = menuLayout.getNumberOfItems();
+    infoCarousel.setVisible(!show);
+    infoCarousel.invalidate();
+    menuLayout.showTitle(show);
+    if (show) menuLayout.setTitle("Are you sure?");
+    menuLayout.getButtons().setR2(show ? Buttons::WHITE : (mLapShown ? Buttons::AMBER : Buttons::NONE));
+    menuLayout.setNumberOfItems(show ? 2 : mPreviousCount);
+    menuLayout.selectItem(show ? 0 : Menu::ID_LATER);
+    menuLayout.invalidate();
+}
+
 void TrackActionView::handleKeyEvent(uint8_t key)
 {
+    namespace Btn = SDK::GUI::Button;
+    if (mConfirmLater) {
+        if (key == Btn::L1) menuLayout.selectPrev();
+        if (key == Btn::L2) menuLayout.selectNext();
+        if (key == Btn::R2 || (key == Btn::R1 && menuLayout.getSelectedItem() == 0)) {
+            confirmLater(false);
+        } else if (key == Btn::R1) {
+            presenter->suspendTrack();
+        }
+        return;
+    }
+    if (key == Btn::R2 && presenter->awaitingResume()) {
+        presenter->suspendTrack();
+        return;
+    }
+
     if (key == SDK::GUI::Button::L1) {
         menuLayout.selectPrev();
         infoCarousel.refresh();  // tick visibility depends on selected item
@@ -246,6 +305,10 @@ void TrackActionView::handleKeyEvent(uint8_t key)
 
     if (key == SDK::GUI::Button::R1) {
         switch (itemAt(static_cast<int16_t>(menuLayout.getSelectedItem()))) {
+        case Menu::ID_LATER:
+            if (presenter->awaitingResume()) presenter->suspendTrack();
+            else confirmLater(true);
+            break;
         case Menu::ID_RESUME:
             presenter->resumeTrack();
             application().gotoTrackScreenNoTransition();
