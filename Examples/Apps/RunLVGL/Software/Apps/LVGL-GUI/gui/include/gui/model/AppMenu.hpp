@@ -191,7 +191,7 @@ struct TrackView {
     // Lap shows only in a free run, End workout only while a structured
     // workout runs.
     struct Action {
-        enum Id { ID_RESUME = 0, ID_LAP, ID_END_WORKOUT, ID_SUMMARY, ID_SAVE, ID_DISCARD,
+        enum Id { ID_RESUME = 0, ID_LATER, ID_LAP, ID_END_WORKOUT, ID_SUMMARY, ID_SAVE, ID_DISCARD,
                   ID_COUNT, ID_DEFAULT = ID_RESUME };
     };
 };

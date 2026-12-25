@@ -130,6 +130,8 @@ Service::~Service()
     disconnect();   // Cleanup resources
 }
 
+using SessionStore = SDK::Fit::ActivitySession;
+
 void Service::run()
 {
     LOG_INFO("Started\n");
@@ -153,7 +155,7 @@ void Service::run()
 
     // Recover any activity a previous boot left unfinished (power loss /
     // crash mid-recording), before any new track can start.
-    if (mActivityWriter.recoverInterrupted()) {
+    if (!SessionStore::pending(mKernel.fs) && mActivityWriter.recoverInterrupted()) {
         LOG_INFO("Recovered an interrupted activity\n");
         notifyNewActivity();
     }
@@ -176,7 +178,8 @@ void Service::run()
                     LOG_INFO("Force exit from the application\n");
                     disconnect();   // Cleanup resources
                     if (mTrackState != Track::State::INACTIVE) {
-                        stopTrack(false);
+                        if (mAwaitingResume) mActivityWriter.closePending();
+                        else stopTrack(false);
                     }
                     // We must release message because this is the last event.
                     mKernel.comm.releaseMessage(msg);
@@ -198,30 +201,38 @@ void Service::run()
                     handleEvent(*static_cast<CustomMessage::SettingsSave*>(msg));
                 } break;
 
-                case CustomMessage::TRACK_START:  {
+                case SDK::Session::Suspend:
+                    SessionStore::park(*this, !mIntervalsMode && !mWorkoutMode);
+                    break;
+
+                case CustomMessage::TRACK_START:
+                    if (mLeaving || mAwaitingResume || SessionStore::pending(mKernel.fs)) break;
                     LOG_DEBUG("TRACK_START\n");
                     handleEvent(*static_cast<CustomMessage::TrackStart*>(msg));
-                } break;
+                    break;
 
-                case CustomMessage::TRACK_STOP:  {
+                case CustomMessage::TRACK_STOP:
+                    if (!SessionStore::claim(*this)) break;
                     LOG_DEBUG("TRACK_STOP\n");
                     handleEvent(*static_cast<CustomMessage::TrackStop*>(msg));
-                } break;
+                    break;
 
                 case CustomMessage::TRACK_PAUSE:  {
                     LOG_DEBUG("TRACK_PAUSE\n");
                     handleEvent(*static_cast<CustomMessage::TrackPause*>(msg));
                 } break;
 
-                case CustomMessage::TRACK_RESUME:  {
+                case CustomMessage::TRACK_RESUME:
+                    if (!SessionStore::claim(*this)) break;
                     LOG_DEBUG("TRACK_RESUME\n");
                     handleEvent(*static_cast<CustomMessage::TrackResume*>(msg));
-                } break;
+                    break;
 
-                case CustomMessage::MANUAL_LAP:  {
+                case CustomMessage::MANUAL_LAP:
+                    if (mAwaitingResume || mLeaving) break;
                     LOG_DEBUG("MANUAL_LAP\n");
                     handleEvent(*static_cast<CustomMessage::ManualLap*>(msg));
-                } break;
+                    break;
 
                 case CustomMessage::INTERVALS_NEXT_PHASE:  {
                     LOG_DEBUG("INTERVALS_NEXT_PHASE\n");
@@ -325,7 +336,8 @@ void Service::run()
             // responding. Nothing can stop the run now, so save it, as on
             // COMMAND_APP_STOP, and exit.
             LOG_WARNING("GUI stopped during a track; saving it and exiting\n");
-            stopTrack(false);
+            if (mAwaitingResume) mActivityWriter.closePending();
+            else stopTrack(false);
             return;
         } else {
             // Just wait some time to see if GUI starts
@@ -552,6 +564,9 @@ void Service::onStartGUI()
     scanWorkouts();
     sendWorkoutList();
     updatePreRun(true);
+    if (!mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs)) {
+        startTrack(mTimeTracker.getExpectedUTC());
+    }
 }
 
 void Service::onStopGUI()
@@ -940,7 +955,7 @@ void Service::startTrack(std::time_t utc)
     // started, and leaves everything as it was. A run whose save failed earlier
     // in this session left its recovery marker; finish that activity first, as
     // at launch, before the new run's marker replaces it.
-    if (mActivityWriter.recoverInterrupted()) {
+    if (!SessionStore::pending(mKernel.fs) && mActivityWriter.recoverInterrupted()) {
         LOG_INFO("Recovered an unfinished activity\n");
         notifyNewActivity();
     }
@@ -949,7 +964,8 @@ void Service::startTrack(std::time_t utc)
     info.appVersion = SDK::ParseVersion(BUILD_VERSION).u32;
     info.devID = DEV_ID;
     info.appID = APP_ID;
-    if (!mActivityWriter.start(info)) {
+    const bool restoring = SessionStore::pending(mKernel.fs);
+    if (!restoring && !mActivityWriter.start(info)) {
         LOG_ERROR("Can't create the activity file; the track is not started\n");
         SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
         return;
@@ -1053,23 +1069,43 @@ void Service::startTrack(std::time_t utc)
 
     connectSensors();
 
+    if (mIntervalsMode || mWorkoutMode) {
+        mActivityWriter.addWorkout(mProgram);
+    }
+
+    if (restoring) {
+        if (!SessionStore::reopenPaused(*this, utc)) {
+            LOG_ERROR("Could not reopen suspended activity\n");
+            SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
+            return;
+        }
+    }
+
     // The run's distance from the lane, once the FIT file is open (the GPS
     // trace pairs with it). Before the first GPS reading the sensor clock is
     // not known: the run starts on it at the first reading.
     mStartSysMs = sysMs();
     mPendingPauseCount = 0;
-    mRunLane    = mSettings.lastLane;
-    mLaneMin    = 0;
-    mLaneMax    = 0;
-    mNotStandard = false;
+    if (!restoring) {
+        mRunLane = mSettings.lastLane;
+        mLaneMin = mLaneMax = 0;
+        mNotStandard = false;
+    }
     if (mClock.synced()) {
         startTrackSource(sensorNow());
     } else {
         mSrcStartPending = true;
     }
 
-    if (mIntervalsMode || mWorkoutMode) {
-        mActivityWriter.addWorkout(mProgram);
+    if (restoring) {
+        mPauseSysMs = sysMs();
+        mTrackSrc.pause(sensorNow());
+        buildPartialSummary();
+        sendSummary();
+        processTrack();
+        SDK::send_msg<CustomMessage::TrackStateUpd>(mKernel, mTrackState);
+        SDK::send_msg<SDK::Session::Signal<SDK::Session::Prompt>>(mKernel);
+        return;
     }
 
     mTrackState = Track::State::ACTIVE;
@@ -2419,7 +2455,7 @@ void Service::startTrackSource(uint32_t startMs)
 #if defined(SIMULATOR)
     scale = 1.0f / Oval::Config().uereM;
 #endif
-    mTrace.open(mActivityWriter.fitPath(), startMs, mRunLane, BUILD_VERSION, text, len, scale);
+    if (!mAwaitingResume) mTrace.open(mActivityWriter.fitPath(), startMs, mRunLane, BUILD_VERSION, text, len, scale);
 #endif
 }
 

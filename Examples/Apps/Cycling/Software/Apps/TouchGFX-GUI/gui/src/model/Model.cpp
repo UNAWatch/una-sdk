@@ -14,6 +14,9 @@ Model::Model()
     : modelListener(nullptr)
     , mKernel(SDK::KernelProviderGUI::GetInstance().getKernel())
 {
+    mAwaitingResume = mKernel.fs.exist(SDK::Session::checkpoint);
+    if (mAwaitingResume) mTrackState = Track::State::PAUSED;
+
     SDK::TouchGFXCommandProcessor::GetInstance().setAppLifeCycleCallback(this);
     SDK::TouchGFXCommandProcessor::GetInstance().setCustomMessageHandler(this);
     memcpy(mHrThresholds, CustomMessage::kHrThresholdsDefault, sizeof(mHrThresholds));
@@ -72,14 +75,14 @@ void Model::resetIdleTimer()
     mIdleTimer = App::Config::kScreenTimeoutSteps;
 }
 
-void Model::exitApp()
+void Model::exitApp(int status)
 {
-    LOG_INFO("Manually exiting the application\n");
+    LOG_INFO("Activity exit to %s\n", status == SDK::Interface::ISystem::kExitToHome ? "Home" : "launcher");
 
     SDK::TouchGFXCommandProcessor::GetInstance().setAppLifeCycleCallback(nullptr);
     SDK::TouchGFXCommandProcessor::GetInstance().setCustomMessageHandler(nullptr);
 
-    mKernel.sys.exit();
+    mKernel.sys.exit(status);
     // On simulator sys.exit() only sets a flag -- the current tick completes normally.
 }
 
@@ -201,11 +204,18 @@ bool Model::isTrackActive() const
 
 void Model::trackPause()
 {
-    SDK::send_msg<CustomMessage::TrackPause>(mKernel);
+    if (!mAwaitingResume) SDK::send_msg<CustomMessage::TrackPause>(mKernel);
+}
+
+void Model::suspendTrack()
+{
+    mSuspendFailed = !SDK::send_msg<SDK::Session::Signal<SDK::Session::Suspend>>(mKernel);
 }
 
 void Model::trackResume()
 {
+    mAwaitingResume = false;
+    mSuspendFailed = false;
     SDK::send_msg<CustomMessage::TrackResume>(mKernel);
 }
 
@@ -401,12 +411,32 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             }
         } break;
 
+        case SDK::Session::Stored:
+            exitApp(SDK::Interface::ISystem::kExitToHome);
+            break;
+        case SDK::Session::Kept:
+            exitApp();
+            break;
+        case SDK::Session::Prompt:
+            // The prompt is already visible on a normal cold launch.
+            if (mAwaitingResume) break;
+            [[fallthrough]];
+        case SDK::Session::Failed:
+            mSuspendFailed = message->getType() == SDK::Session::Failed;
+            if (!mSuspendFailed) mAwaitingResume = true;
+            mStartPending = false;
+            mTrackState = Track::State::PAUSED;
+            menu().track.action.set(0);
+            application().gotoTrackActionScreenNoTransition();
+            break;
+
         case CustomMessage::TRACK_STATE_UPDATE: {
             mStartPending = false;
             LOG_DEBUG("TRACK_STATE_UPDATE\n");
             auto* msg = static_cast<CustomMessage::TrackStateUpd*>(message);
             if (mTrackState != msg->state) {
                 mTrackState = msg->state;
+                if (mTrackState == Track::State::INACTIVE) mAwaitingResume = false;
                 if (mTrackState == Track::State::PAUSED) {
                     // mNowSec is 0 until the first LOCAL_TIME. Latching that and
                     // then differencing it against a real epoch would report a
@@ -456,6 +486,8 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
         } break;
 
         case CustomMessage::TRACK_START_FAILED: {
+            mAwaitingResume = false;
+            mTrackState = Track::State::INACTIVE;
             LOG_ERROR("Track not started\n");
             mStartPending = false;
             showStartFailed();

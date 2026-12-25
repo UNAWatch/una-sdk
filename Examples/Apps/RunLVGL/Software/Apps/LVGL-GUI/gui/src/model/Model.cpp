@@ -6,6 +6,7 @@
  */
 
 #include "gui/model/Model.hpp"
+#include "gui/screens/ScreenManager.hpp"
 #include "gui/model/ModelListener.hpp"
 
 #include <cstring>
@@ -22,6 +23,9 @@ Model::Model()
     : modelListener(nullptr)
     , mKernel(SDK::KernelProviderGUI::GetInstance().getKernel())
 {
+    mAwaitingResume = mKernel.fs.exist(SDK::Session::checkpoint);
+    if (mAwaitingResume) mTrackState = Track::State::PAUSED;
+
     SDK::LVGL::Port::GetInstance().setAppLifeCycleCallback(this);
     SDK::LVGL::Port::GetInstance().setCustomMessageHandler(this);
 
@@ -42,12 +46,12 @@ void Model::resetIdleTimer()
     mIdleTimer = App::Config::kScreenTimeoutSteps;
 }
 
-void Model::exitApp()
+void Model::exitApp(int status)
 {
-    LOG_INFO("Manually exiting the application\n");
+    LOG_INFO("Activity exit to %s\n", status == SDK::Interface::ISystem::kExitToHome ? "Home" : "launcher");
     SDK::LVGL::Port::GetInstance().setAppLifeCycleCallback(nullptr);
     SDK::LVGL::Port::GetInstance().setCustomMessageHandler(nullptr);
-    mKernel.sys.exit();
+    mKernel.sys.exit(status);
 }
 
 // Date/Time
@@ -263,11 +267,18 @@ bool Model::isTrackActive() const
 
 void Model::trackPause()
 {
-    SDK::send_msg<CustomMessage::TrackPause>(mKernel);
+    if (!mAwaitingResume) SDK::send_msg<CustomMessage::TrackPause>(mKernel);
+}
+
+void Model::suspendTrack()
+{
+    mSuspendFailed = !SDK::send_msg<SDK::Session::Signal<SDK::Session::Suspend>>(mKernel);
 }
 
 void Model::trackResume()
 {
+    mAwaitingResume = false;
+    mSuspendFailed = false;
     SDK::send_msg<CustomMessage::TrackResume>(mKernel);
 }
 
@@ -548,11 +559,31 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             }
         } break;
 
+        case SDK::Session::Stored:
+            exitApp(SDK::Interface::ISystem::kExitToHome);
+            break;
+        case SDK::Session::Kept:
+            exitApp();
+            break;
+        case SDK::Session::Prompt:
+            // The prompt is already visible on a normal cold launch.
+            if (mAwaitingResume) break;
+            [[fallthrough]];
+        case SDK::Session::Failed:
+            mSuspendFailed = message->getType() == SDK::Session::Failed;
+            if (!mSuspendFailed) mAwaitingResume = true;
+            mStartPending = false;
+            mTrackState = Track::State::PAUSED;
+            menu().track.action.set(0);
+            ScreenManager::instance().goTo(ScreenId::TrackAction);
+            break;
+
         case CustomMessage::TRACK_STATE_UPDATE: {
             mStartPending = false;
             auto* msg = static_cast<CustomMessage::TrackStateUpd*>(message);
             if (mTrackState != msg->state) {
                 mTrackState = msg->state;
+                if (mTrackState == Track::State::INACTIVE) mAwaitingResume = false;
                 if (mTrackState != Track::State::PAUSED) {
                     mPausedLapTaken = false;
                 }
@@ -616,6 +647,8 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
         } break;
 
         case CustomMessage::TRACK_START_FAILED: {
+            mAwaitingResume = false;
+            mTrackState = Track::State::INACTIVE;
             LOG_ERROR("Track not started\n");
             mStartPending = false;
             // Nothing started: the workout the start used up is armed

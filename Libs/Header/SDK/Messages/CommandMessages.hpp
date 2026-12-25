@@ -123,7 +123,7 @@ struct RequestAppRunGui : public MessageBase {
  * error has occurred (hardfault, assert, etc.)
  */
 struct RequestAppTerminate : public MessageBase {
-    int32_t code;  // Exit code (0 = normal, non-zero = error)
+    int32_t code;  // ISystem::exit status, including kExitToHome
 
     RequestAppTerminate()
         : MessageBase(MessageType::REQUEST_APP_TERMINATE)

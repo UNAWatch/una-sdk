@@ -9,6 +9,7 @@
 #include "gui/screens/ScreenManager.hpp"
 #include "gui/theme/Theme.hpp"
 #include "gui/Format.hpp"
+#include "gui/Assets.hpp"
 
 namespace
 {
@@ -17,6 +18,7 @@ constexpr uint32_t kCarouselPeriodMs = 3000;
 using Style = WheelMenu::Item::Style;
 const WheelMenu::Item kItems[App::MenuNav::TrackView::Action::ID_COUNT] = {
     { Style::Simple, "Resume" },
+    { Style::Simple, "Resume Later", nullptr, &poppins_semibold_25 },
     { Style::Simple, "Lap" },
     { Style::Simple, "End workout" },
     { Style::Simple, "Summary" },
@@ -24,6 +26,31 @@ const WheelMenu::Item kItems[App::MenuNav::TrackView::Action::ID_COUNT] = {
     { Style::Simple, "Discard" },
 };
 } // namespace
+
+void SuspendConfirmScreen::build()
+{
+    static const WheelMenu::Item choices[] = {
+        { Style::Simple, "No" }, { Style::Simple, "Yes" }
+    };
+    mMenu = std::make_unique<WheelMenu>(mRoot, choices, 2);
+    mMenu->select(0);
+    mTitle = std::make_unique<Widgets::Title>(mRoot, "Are you sure?");
+    mButtons = std::make_unique<Widgets::Buttons>(mRoot);
+    mButtons->set(Widgets::Buttons::NONE, Widgets::Buttons::NONE,
+                  Widgets::Buttons::AMBER, Widgets::Buttons::WHITE);
+}
+
+void SuspendConfirmScreen::onKey(uint8_t code)
+{
+    namespace Btn = SDK::GUI::Button;
+    if (code == Btn::L1) mMenu->prev();
+    if (code == Btn::L2) mMenu->next();
+    if (code == Btn::R2 || (code == Btn::R1 && mMenu->selected() == 0)) {
+        ScreenManager::instance().goTo(ScreenId::TrackAction);
+    } else if (code == Btn::R1) {
+        mModel.suspendTrack();
+    }
+}
 
 TrackActionScreen::TrackActionScreen(Model& model)
     : Screen(model)
@@ -34,6 +61,7 @@ uint16_t TrackActionScreen::itemAt(uint16_t row) const
 {
     // Without Lap, its row is left out; without a workout, End workout's.
     uint16_t item = row;
+    if (mHideLater && item >= Menu::ID_LATER) ++item;
     if (!mLapShown && item >= Menu::ID_LAP) {
         ++item;
     }
@@ -49,11 +77,17 @@ void TrackActionScreen::build()
     // only while a structured workout runs.
     const Track::Data& data = mModel.getTrackData();
     mWorkoutMode = data.workoutMode;
-    mLapShown    = !data.intervalsMode && !data.workoutMode && !mModel.isPausedLapTaken();
+    mHideLater = data.intervalsMode || data.workoutMode;
+    mLapShown    = !mModel.awaitingResume() && !data.intervalsMode && !data.workoutMode && !mModel.isPausedLapTaken();
     uint16_t count = 0;
     for (uint16_t i = 0; i < Menu::ID_COUNT; ++i) {
         if ((mLapShown || i != Menu::ID_LAP) && (mWorkoutMode || i != Menu::ID_END_WORKOUT)) {
-            mItems[count++] = kItems[i];
+            if (mHideLater && i == Menu::ID_LATER) continue;
+            mItems[count] = kItems[i];
+            if (i == Menu::ID_RESUME && mModel.awaitingResume()) mItems[count] = { Style::Simple, "Resume?" };
+            if (i == Menu::ID_LATER && mModel.awaitingResume()) mItems[count] = { Style::Simple, "Keep for later", nullptr, &poppins_semibold_25 };
+            if (i == Menu::ID_LATER && mModel.suspendFailed()) mItems[count] = { Style::Simple, "Retry save", nullptr, &poppins_semibold_25 };
+            ++count;
         }
     }
     // Surrounding item text sits 6 px higher than the default (TrackActionView).
@@ -61,7 +95,8 @@ void TrackActionScreen::build()
     mButtons = std::make_unique<Widgets::Buttons>(mRoot);
     mButtons->set(Widgets::Buttons::NONE, Widgets::Buttons::NONE,
                   Widgets::Buttons::AMBER,
-                  mLapShown ? Widgets::Buttons::AMBER : Widgets::Buttons::NONE);
+                  mModel.awaitingResume() ? Widgets::Buttons::WHITE :
+                  (mLapShown ? Widgets::Buttons::AMBER : Widgets::Buttons::NONE));
     mPause    = std::make_unique<Widgets::PauseIndicator>(mRoot, 200);
     mCarousel = std::make_unique<Widgets::InfoCarousel>(mRoot, 40, 0);
     mCarousel->setPeriodMs(kCarouselPeriodMs);
@@ -120,6 +155,10 @@ void TrackActionScreen::onKey(uint8_t code)
 
         case Btn::R1:
             switch (itemAt(mMenu->selected())) {
+                case Menu::ID_LATER:
+                    if (mModel.awaitingResume()) mModel.suspendTrack();
+                    else ScreenManager::instance().goTo(ScreenId::SuspendConfirm);
+                    break;
                 case Menu::ID_RESUME:
                     mModel.trackResume();
                     ScreenManager::instance().goTo(ScreenId::Track);
@@ -138,7 +177,9 @@ void TrackActionScreen::onKey(uint8_t code)
         // While Lap is shown. The lap screen shows once the Service has taken
         // the lap: it ignores a lap with nothing in it.
         case Btn::R2:
-            if (mLapShown) {
+            if (mModel.awaitingResume()) {
+                mModel.suspendTrack();
+            } else if (mLapShown) {
                 mModel.saveLap();
             }
             break;

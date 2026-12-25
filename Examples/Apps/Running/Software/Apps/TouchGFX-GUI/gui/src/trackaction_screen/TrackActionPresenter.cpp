@@ -11,7 +11,8 @@ void TrackActionPresenter::activate()
     view.setUnitsImperial(model->isUnitsImperial());
     const Track::Data& data = model->getTrackData();
     // Lap is for a free run, and only once per pause.
-    view.setMode(!data.intervalsMode && !data.workoutMode && !model->isPausedLapTaken(),
+    view.hideLater(data.intervalsMode || data.workoutMode);
+    view.setMode(!data.intervalsMode && !data.workoutMode && !model->awaitingResume() && !model->isPausedLapTaken(),
                  data.workoutMode);
     onTrackData(model->getTrackData());
 

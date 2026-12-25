@@ -98,6 +98,7 @@ add_executable(una-sdk-host-tests
     "${UNA_SDK_ROOT}/Libs/Source/Calibration/TreadmillSpeedEstimator.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Fit/FitCrc.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Fit/FitWriter.cpp"
+    "${UNA_SDK_ROOT}/Libs/Source/TrackMap/TrackMapBuilder.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Fit/FitRecordCadence.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Fit/RecordingMarker.cpp"
     "${UNA_SDK_ROOT}/Libs/Source/Fit/FitWorkoutReader.cpp"

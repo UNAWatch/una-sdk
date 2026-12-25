@@ -87,6 +87,9 @@ public:
     /// Safe to call with no marker present.
     RecoverResult recover();
 
+    // A staged recording must stay invisible to activity sync until complete.
+    bool publish(std::string& path);
+
 private:
     SDK::Interface::IFileSystem& mFs;
     std::string                  mMarkerPath;   ///< "<activityDir>/.recording"
