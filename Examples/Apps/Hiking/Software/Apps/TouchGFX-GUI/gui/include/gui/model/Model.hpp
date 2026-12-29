@@ -1,6 +1,8 @@
 #ifndef MODEL_HPP
 #define MODEL_HPP
 
+#include "SDK/GUI/ActivityIdle.hpp"
+
 #include "touchgfx/UIEventListener.hpp"
 
 #include <texts/TextKeysAndLanguages.hpp>
@@ -68,7 +70,8 @@ public:
     void handleKeyEvent(uint8_t key);
     void invalidate();
     void resetIdleTimer();
-    void exitApp();
+    void exitApp(int status = 0);
+    bool consumeReminderKey(uint8_t key) { return mActivityIdle.consume(key); }
 
     // Date/Time
     void getDate(uint8_t& month, uint8_t& day, uint8_t& weekday);
@@ -152,6 +155,7 @@ private:
     // ICustomMessageHandler
     bool customMessageHandler(SDK::MessageBase* message) override;
 
+    SDK::GUI::ActivityIdle mActivityIdle;
     void decIdleTimer();
     bool isAnyKeyPressed(uint8_t key) const;
 

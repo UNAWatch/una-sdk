@@ -33,6 +33,9 @@ public:
 
     /// False if the start could not be sent (see Model::trackStart()).
     bool startTrack();
+    IdleScreen idleScreen() override;
+    void showReminder(uint8_t seconds) override;
+    bool consumeReminderKey(uint8_t key) { return model->consumeReminderKey(key); }
     void exitApp();
 
 private:

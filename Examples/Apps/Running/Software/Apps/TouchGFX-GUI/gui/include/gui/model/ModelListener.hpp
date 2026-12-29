@@ -17,6 +17,9 @@ public:
     }
 
 
+    using IdleScreen = SDK::GUI::ActivityIdle::Screen;
+    virtual IdleScreen idleScreen() { return IdleScreen::Other; }
+    virtual void showReminder(uint8_t) {}
     virtual void onIdleTimeout() {}
     virtual void onGpsFix(bool acquired) {}
     virtual void onBatteryLevel(uint8_t level) {}

@@ -29,6 +29,7 @@ void MainView::setupScreen()
 
     // Sensor-status row (GPS + external HR) below the title.
     add(mSensorRow);
+    add(mReminder);
     mSensorRow.setPosition(0, 52, 240, 24);
     mSensorRow.setIcons(BITMAP_SENSORGPSDARK_ID, BITMAP_SENSORGPSLIGHT_ID,
                         BITMAP_SENSORHRDARK_ID, BITMAP_SENSORHRLIGHT_ID);
@@ -103,6 +104,11 @@ void MainView::onAnimationMiddle(int16_t index)
 
 void MainView::handleKeyEvent(uint8_t key)
 {
+    if (presenter->consumeReminderKey(key)) {
+        mReminder.setVisible(false);
+        invalidate();
+        return;
+    }
     if (key == SDK::GUI::Button::L1) {
         menuLayout.selectPrev();
     }

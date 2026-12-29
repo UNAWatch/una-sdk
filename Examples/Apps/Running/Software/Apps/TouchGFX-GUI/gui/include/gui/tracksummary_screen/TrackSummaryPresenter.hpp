@@ -11,6 +11,7 @@ class TrackSummaryView;
 class TrackSummaryPresenter : public touchgfx::Presenter, public ModelListener
 {
 public:
+    IdleScreen idleScreen() override { return IdleScreen::Summary; }
     TrackSummaryPresenter(TrackSummaryView& v);
 
     virtual void activate();

@@ -126,8 +126,23 @@ void MainScreen::onHide()
     mModel.menu().set(mMenu->selected());
 }
 
+MainScreen::IdleScreen MainScreen::idleScreen()
+{
+    return mMenu->selected() == Menu::ID_START ? IdleScreen::Start : IdleScreen::Other;
+}
+
+void MainScreen::showReminder(uint8_t seconds)
+{
+    mReminder.show(mRoot, Theme::font(Theme::Font::Medium18),
+                   Theme::font(Theme::Font::SemiBold60), seconds);
+}
+
 void MainScreen::onKey(uint8_t code)
 {
+    if (mModel.consumeReminderKey(code)) {
+        mReminder.hide();
+        return;
+    }
     namespace Btn = SDK::GUI::Button;
     switch (code) {
         case Btn::L1: mMenu->prev(); break;   // lens follows at the slide midpoint

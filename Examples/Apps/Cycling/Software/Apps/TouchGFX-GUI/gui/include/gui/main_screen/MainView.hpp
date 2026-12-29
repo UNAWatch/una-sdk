@@ -5,11 +5,13 @@
 #include <gui/main_screen/MainPresenter.hpp>
 #include <gui/containers/MenuItemConfig.hpp>
 #include <SDK/GUI/SensorStatusRow.hpp>
+#include <SDK/GUI/ActivityReminder.hpp>
 
 class MainView : public MainViewBase
 {
 public:
     MainView();
+    void showReminder(uint8_t seconds) { mReminder.show(seconds); }
     virtual ~MainView() {}
     virtual void setupScreen();
     virtual void tearDownScreen();
@@ -23,6 +25,7 @@ public:
     uint16_t getPositionId();
 
 protected:
+    SDK::GUI::ActivityReminder mReminder;
     using Menu = App::MenuNav::Root;
 
     bool mGpsFix = false;

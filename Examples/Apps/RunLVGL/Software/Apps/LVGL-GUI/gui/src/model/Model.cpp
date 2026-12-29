@@ -42,12 +42,12 @@ void Model::resetIdleTimer()
     mIdleTimer = App::Config::kScreenTimeoutSteps;
 }
 
-void Model::exitApp()
+void Model::exitApp(int status)
 {
-    LOG_INFO("Manually exiting the application\n");
+    LOG_INFO("Exiting to %s\n", status ? "Home" : "launcher");
     SDK::LVGL::Port::GetInstance().setAppLifeCycleCallback(nullptr);
     SDK::LVGL::Port::GetInstance().setCustomMessageHandler(nullptr);
-    mKernel.sys.exit();
+    mKernel.sys.exit(status);
 }
 
 // Date/Time
@@ -440,6 +440,11 @@ void Model::keepLap(uint32_t num, float distance, std::time_t time, float pace)
 // Private
 void Model::decIdleTimer()
 {
+    const bool inactive = mTrackState == Track::State::INACTIVE && !mStartPending;
+    if (modelListener && mActivityIdle.update(mKernel, *modelListener, inactive, mGpsFix)) {
+        exitApp(SDK::GUI::ActivityIdle::kExitHome);
+        return;
+    }
     if (mIdleTimer > 0) {
         if (--mIdleTimer == 0 && modelListener) {
             modelListener->onIdleTimeout();

@@ -34,6 +34,9 @@ public:
     /// False if the start could not be sent (see Model::trackStart()).
     bool startTrack();
     void setPendingIntervalsMode(bool mode);
+    IdleScreen idleScreen() override;
+    void showReminder(uint8_t seconds) override;
+    bool consumeReminderKey(uint8_t key) { return model->consumeReminderKey(key); }
     void exitApp();
 
     /// Offer today's scheduled workout, once, when the list arrives.

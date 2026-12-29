@@ -22,6 +22,16 @@ void MainPresenter::deactivate()
     model->menu().set(view.getPositionId());
 }
 
+MainPresenter::IdleScreen MainPresenter::idleScreen()
+{
+    return view.getPositionId() == App::MenuNav::Root::ID_START ? IdleScreen::Start : IdleScreen::Other;
+}
+
+void MainPresenter::showReminder(uint8_t seconds)
+{
+    view.showReminder(seconds);
+}
+
 void MainPresenter::onIdleTimeout()
 {
     if (view.getPositionId() != App::MenuNav::Root::ID_START) {

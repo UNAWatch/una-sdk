@@ -13,6 +13,8 @@
 #ifndef MODEL_HPP
 #define MODEL_HPP
 
+#include "SDK/GUI/ActivityIdle.hpp"
+
 #include <cstdint>
 #include <ctime>
 
@@ -74,7 +76,8 @@ public:
     // Controls
     void handleKeyEvent(uint8_t key);
     void resetIdleTimer();
-    void exitApp();
+    void exitApp(int status = 0);
+    bool consumeReminderKey(uint8_t key) { return mActivityIdle.consume(key); }
 
     // Date/Time
     void getDate(uint8_t& month, uint8_t& day, uint8_t& weekday) const;
@@ -253,6 +256,7 @@ private:
     // ICustomMessageHandler
     bool customMessageHandler(SDK::MessageBase* message) override;
 
+    SDK::GUI::ActivityIdle mActivityIdle;
     void decIdleTimer();
     void waitPopup(Popup popup);
     void keepLap();

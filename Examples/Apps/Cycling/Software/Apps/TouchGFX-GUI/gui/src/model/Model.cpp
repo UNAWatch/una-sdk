@@ -72,14 +72,14 @@ void Model::resetIdleTimer()
     mIdleTimer = App::Config::kScreenTimeoutSteps;
 }
 
-void Model::exitApp()
+void Model::exitApp(int status)
 {
-    LOG_INFO("Manually exiting the application\n");
+    LOG_INFO("Exiting to %s\n", status ? "Home" : "launcher");
 
     SDK::TouchGFXCommandProcessor::GetInstance().setAppLifeCycleCallback(nullptr);
     SDK::TouchGFXCommandProcessor::GetInstance().setCustomMessageHandler(nullptr);
 
-    mKernel.sys.exit();
+    mKernel.sys.exit(status);
     // On simulator sys.exit() only sets a flag -- the current tick completes normally.
 }
 
@@ -286,6 +286,11 @@ const ActivitySummary& Model::getTrackSummary() const
 
 void Model::decIdleTimer()
 {
+    const bool inactive = mTrackState == Track::State::INACTIVE && !mStartPending;
+    if (modelListener && mActivityIdle.update(mKernel, *modelListener, inactive, mGpsFix)) {
+        exitApp(SDK::GUI::ActivityIdle::kExitHome);
+        return;
+    }
     if (mIdleTimer > 0) {
         if (--mIdleTimer == 0) {
             modelListener->onIdleTimeout();
