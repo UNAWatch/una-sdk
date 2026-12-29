@@ -70,6 +70,7 @@ enum class ScreenId : uint8_t {
     TrackIntervalsCompleted,
     TrackWorkoutStep,
     TrackAction,
+    SuspendConfirm,
     TrackHoldConfirm,
     TrackLap,
     TrackRunAlert,

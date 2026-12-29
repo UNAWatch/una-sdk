@@ -22,13 +22,17 @@ class ISystem
 {
 public:
 
+    /// A successful GUI exit that requests the watch face instead of
+    /// returning to the launching menu. Higher-priority screens still win.
+    static constexpr int kExitToHome = 0x484F4D45; // HOME
+
     /**
      * @brief Terminates the application.
      *
      * When this method is called, no additional events will be sent.
      * After execution, the application is removed from memory.
      *
-     * @param status Exit status (0 for normal exit, < 0 for errors).
+     * @param status Exit status (0 for Back, kExitToHome for Home, < 0 for errors).
      * @note No return.
      */
     virtual void exit(int status = 0) = 0;

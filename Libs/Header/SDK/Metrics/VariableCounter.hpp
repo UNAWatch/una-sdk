@@ -143,6 +143,12 @@ public:
      */
     bool isPaused() const;
 
+    template<class Archive> void sessionFields(Archive& a) {
+        a(mMinValid, mMaxValid, mSumActive, mCountActive);
+        a(mLapSumActive, mLapCountActive, mMinValue, mMaxValue);
+        a(mLapMinValue, mLapMaxValue, mCurrentValue, mIsInitialized);
+        a(mIsPaused, mHasData, mHasLapData);
+    }
 private:
     float    mMinValid;       /* Minimum valid value threshold (set by init) */
     float    mMaxValid;       /* Maximum valid value threshold (set by init) */

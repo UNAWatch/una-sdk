@@ -22,6 +22,19 @@
 #include "gui/widgets/Widgets.hpp"
 #include "gui/widgets/WheelMenu.hpp"
 
+class SuspendConfirmScreen : public Screen
+{
+public:
+    using Screen::Screen;
+    void onKey(uint8_t code) override;
+protected:
+    void build() override;
+private:
+    std::unique_ptr<WheelMenu> mMenu;
+    std::unique_ptr<Widgets::Title> mTitle;
+    std::unique_ptr<Widgets::Buttons> mButtons;
+};
+
 class TrackActionScreen : public Screen
 {
 public:
@@ -33,6 +46,7 @@ public:
     void onKey(uint8_t code) override;
 
     // ModelListener
+    void onSettings(const Settings&) override;
     void onTrackData(const Track::Data& data) override;
     void onLapChanged(uint8_t lapEnd) override;
 
@@ -48,6 +62,7 @@ private:
     uint16_t itemAt(uint16_t row) const;
 
     WheelMenu::Item mItems[Menu::ID_COUNT] {};
+    bool  mHideLater = false;
     bool  mLapShown     = true;
     bool  mWorkoutMode  = false;
     bool  mIsImperial   = false;

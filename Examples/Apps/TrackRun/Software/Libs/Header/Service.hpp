@@ -30,6 +30,7 @@
 #include "SettingsSerializer.hpp"
 #include "ActivitySummarySerializer.hpp"
 #include "ActivityWriter.hpp"
+#include "SDK/Fit/ActivitySession.hpp"
 #include "Commands.hpp"
 #include "RunAlerts.hpp"
 #include "WristTiltDetector.hpp"
@@ -114,6 +115,27 @@ private:
     ActivitySummary           mSummarySent;
     ActivitySummarySerializer mActivitySummarySerializer;
     ActivityWriter            mActivityWriter;
+    friend class SDK::Fit::ActivitySession;
+    bool mAwaitingResume = false;
+    bool mLeaving = false;
+
+    template<class Archive> void sportFields(Archive& a) {
+        a(mLapCarryMs);
+        a(mRunLane, mLaneMin, mLaneMax, mNotStandard);
+        a.list(mSummary.laps, [&](auto& lap) { a(lap.duration, lap.distance, lap.paceAvg); });
+        // Older suspended runs end at the lap list.
+        if (a.atEnd()) return;
+        a(mWorkoutReachedEnd, mWorkoutDate);
+        for (char& ch : mWorkoutFile) a(ch);
+        if (a.reading) mWorkoutFile[sizeof(mWorkoutFile) - 1] = '\0';
+        if (!a.reading) {
+            mSavedAscent = mTrackSrc.ascentM();
+            mSavedDescent = mTrackSrc.descentM();
+        }
+        a(mSavedAscent, mSavedDescent, mLapAscentM, mLapDescentM);
+        // The summary can be read before the first GPS sample starts the source.
+        if (a.reading) mTrackSrc.restoreElevation(mSavedAscent, mSavedDescent);
+    }
     SDK::TrackMapBuilder      mTrackMapBuilder;
 
     // -- Sensors --------------------------------------------------------------
@@ -303,7 +325,8 @@ private:
     };
     PendingPause mPendingPauses[kPendingPauses] = {};
     uint8_t      mPendingPauseCount = 0;
-    uint8_t  mRunLane         = 1;     ///< The lane Start used
+    uint8_t  mRunLane         = 1;     ///< Last accepted lane
+    float mSavedAscent = 0, mSavedDescent = 0;
     float    mLapAscentM      = 0.0f;  ///< mTrackSrc's ascent and descent at the lap's start
     float    mLapDescentM     = 0.0f;
     bool     mNotStandard     = false; ///< A track in the run was not a standard one (summary)
@@ -352,7 +375,7 @@ private:
 
     // -- Track control --------------------------------------------------------
 
-    void sendInitialInfoToGui();
+    void sendInitialInfoToGui(bool includeSummary);
     /// Send the GUI a copy of mSummary (see mSummarySent).
     void sendSummary();
     void startTrack(std::time_t utc);

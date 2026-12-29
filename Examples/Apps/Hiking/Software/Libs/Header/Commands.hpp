@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "SDK/Messages/MessageBase.hpp"
+#include "SDK/Messages/SessionMessages.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SDK/Messages/CommandMessages.hpp"
 

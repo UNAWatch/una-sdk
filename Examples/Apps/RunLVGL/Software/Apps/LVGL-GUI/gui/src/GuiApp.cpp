@@ -41,5 +41,5 @@ extern "C" void una_lvgl_app_init(void)
 {
     Theme::init();
     sModel = new (sModelStorage) Model();
-    ScreenManager::instance().start(*sModel, ScreenId::Main);
+    ScreenManager::instance().start(*sModel, sModel->awaitingResume() ? ScreenId::TrackAction : ScreenId::Main);
 }

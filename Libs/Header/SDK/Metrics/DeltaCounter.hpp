@@ -136,6 +136,13 @@ public:
      */
     bool isPaused() const;
 
+    template<class Archive> void sessionFields(Archive& a) {
+        a(mMinChange, mCurrent, mStartValue, mLapStartValue);
+        a(mAscent, mDescent, mLapAscent, mLapDescent);
+        a(mLastValue, mLapLastValue, mIsInitialized, mIsPaused);
+        a(mHasData, mHasLapData);
+    }
+    void rebaseNextSample() { mHasData = false; }
 private:
     float mMinChange;     /* Minimum change threshold for registering ascent/descent */
     float mCurrent;       /* Most recent value passed to add() */

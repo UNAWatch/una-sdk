@@ -29,6 +29,7 @@
 #include "SettingsSerializer.hpp"
 #include "ActivitySummarySerializer.hpp"
 #include "ActivityWriter.hpp"
+#include "SDK/Fit/ActivitySession.hpp"
 #include "Commands.hpp"
 #include "RunAlerts.hpp"
 #include "WristTiltDetector.hpp"
@@ -99,6 +100,19 @@ private:
     ActivitySummary           mSummarySent;
     ActivitySummarySerializer mActivitySummarySerializer;
     ActivityWriter            mActivityWriter;
+    friend class SDK::Fit::ActivitySession;
+    bool mAwaitingResume = false;
+    bool mLeaving = false;
+
+    template<class Archive> void sportFields(Archive& a) {
+        a(mLapCarryMs);
+        a.list(mSummary.laps, [&](auto& lap) { a(lap.duration, lap.distance, lap.paceAvg); });
+        // Older suspended runs end at the lap list.
+        if (a.atEnd()) return;
+        a(mWorkoutReachedEnd, mWorkoutDate);
+        for (char& ch : mWorkoutFile) a(ch);
+        if (a.reading) mWorkoutFile[sizeof(mWorkoutFile) - 1] = '\0';
+    }
     SDK::TrackMapBuilder      mTrackMapBuilder;
 
     // -- Sensors --------------------------------------------------------------
@@ -289,7 +303,7 @@ private:
 
     // -- Track control --------------------------------------------------------
 
-    void sendInitialInfoToGui();
+    void sendInitialInfoToGui(bool includeSummary);
     /// Send the GUI a copy of mSummary (see mSummarySent).
     void sendSummary();
     void startTrack(std::time_t utc);

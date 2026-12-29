@@ -70,7 +70,9 @@ public:
 
     /// Read the marker into @p fitPath / @p offset. Returns false when the
     /// marker is absent or unreadable.
-    bool read(std::string& fitPath, uint32_t& offset) const;
+    /// With ioError supplied, never substitute an older backup after an
+    /// I/O error. A suspended activity needs the exact published offset.
+    bool read(std::string& fitPath, uint32_t& offset, bool* ioError = nullptr) const;
 
     /// Delete the marker (no-op if absent).
     void remove();
@@ -86,6 +88,9 @@ public:
     /// (FitWriter::recover() is idempotent on an already-finalized file).
     /// Safe to call with no marker present.
     RecoverResult recover();
+
+    // A staged recording must stay invisible to activity sync until complete.
+    bool publish(std::string& path);
 
 private:
     SDK::Interface::IFileSystem& mFs;

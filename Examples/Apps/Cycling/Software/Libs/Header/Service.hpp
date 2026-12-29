@@ -16,6 +16,7 @@
 #include "SettingsSerializer.hpp"
 #include "ActivitySummarySerializer.hpp"
 #include "ActivityWriter.hpp"
+#include "SDK/Fit/ActivitySession.hpp"
 #include "Commands.hpp"
 
 class Service
@@ -134,6 +135,13 @@ private:
     ActivitySummary           mSummarySent;
     ActivitySummarySerializer mActivitySummarySerializer;
     ActivityWriter            mActivityWriter;
+    friend class SDK::Fit::ActivitySession;
+    bool mAwaitingResume = false;
+    bool mLeaving = false;
+
+    template<class Archive> void sportFields(Archive& a) {
+        a.list(mSummary.laps, [&](auto& lap) { a(lap.duration, lap.distance, lap.speed); });
+    }
     SDK::TrackMapBuilder      mTrackMapBuilder;
 
     // -- Sensors --------------------------------------------------------------
@@ -293,7 +301,7 @@ private:
 
     // -- Track control --------------------------------------------------------
 
-    void sendInitialInfoToGui();
+    void sendInitialInfoToGui(bool includeSummary);
     /// Send the GUI a copy of mSummary (see mSummarySent).
     void sendSummary();
     void startTrack(std::time_t utc);

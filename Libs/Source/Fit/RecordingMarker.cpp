@@ -35,18 +35,23 @@ namespace {
     // Returns false when the file is absent, unreadable, empty (torn), or
     // unparseable -- the caller then falls back to the .bak copy.
     bool readMarkerFile(SDK::Interface::IFileSystem& fs, const char* path,
-                        std::string& fitPath, uint32_t& offset)
+                        std::string& fitPath, uint32_t& offset, bool* ioError)
     {
         auto marker = fs.file(path);
-        if (!marker || !marker->exist() || !marker->open(/*wMode=*/false)) {
+        if (marker && !marker->exist()) return false;
+        if (!marker || !marker->open(/*wMode=*/false)) {
+            if (ioError) *ioError = true;
             return false;
         }
 
         char   buff[SDK::Interface::IFileSystem::skMaxPathLen + 16]{};
         size_t br = 0;
         const bool ok = marker->read(buff, sizeof(buff) - 1, br);
-        marker->close();
-        if (!ok || br == 0) {
+        if (!marker->close() || !ok) {
+            if (ioError) *ioError = true;
+            return false;
+        }
+        if (br == 0) {
             return false;
         }
         buff[br] = '\0';
@@ -156,18 +161,20 @@ bool RecordingMarker::markForDeletion(const char* fitPath)
     return write(fitPath, kDeleteOffset);
 }
 
-bool RecordingMarker::read(std::string& fitPath, uint32_t& offset) const
+bool RecordingMarker::read(std::string& fitPath, uint32_t& offset, bool* ioError) const
 {
+    if (ioError) *ioError = false;
     // Primary first; if it is missing or torn (0 bytes / unparseable after a
     // crash mid-publish), fall back to the .bak. A recovered .bak offset is a
     // slightly older (previous-flush) but still record-aligned, durable offset
     // -- graceful degradation, not an error.
-    if (readMarkerFile(mFs, mMarkerPath.c_str(), fitPath, offset)) {
+    if (readMarkerFile(mFs, mMarkerPath.c_str(), fitPath, offset, ioError)) {
         return true;
     }
+    if (ioError && *ioError) return false;
     char bakPath[kSiblingBufLen];
     makeSiblingPath(bakPath, sizeof(bakPath), mMarkerPath.c_str(), kBakSuffix);
-    return readMarkerFile(mFs, bakPath, fitPath, offset);
+    return readMarkerFile(mFs, bakPath, fitPath, offset, ioError);
 }
 
 void RecordingMarker::remove()
@@ -221,6 +228,7 @@ RecordingMarker::RecoverResult RecordingMarker::recover()
             // because recover() is idempotent on an already-finalized file.
             return result;
         }
+        if (!publish(fitPath)) return result;
         result.recovered = true;
         result.path      = fitPath;
     }
@@ -229,6 +237,15 @@ RecordingMarker::RecoverResult RecordingMarker::recover()
     // is given up on cleanly so the next boot does not retry forever).
     remove();
     return result;
+}
+
+bool RecordingMarker::publish(std::string& path)
+{
+    if (path.size() < 4 || path.compare(path.size() - 4, 4, ".rsm") != 0) return true;
+    auto target = path.substr(0, path.size() - 4) + ".fit";
+    if (mFs.exist(target.c_str()) || !mFs.rename(path.c_str(), target.c_str())) return false;
+    path = target;
+    return true;
 }
 
 }  // namespace SDK::Fit

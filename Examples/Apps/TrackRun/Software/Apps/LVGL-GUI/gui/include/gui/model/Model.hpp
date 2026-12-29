@@ -74,7 +74,7 @@ public:
     // Controls
     void handleKeyEvent(uint8_t key);
     void resetIdleTimer();
-    void exitApp();
+    void exitApp(int status = 0);
 
     // Date/Time
     void getDate(uint8_t& month, uint8_t& day, uint8_t& weekday) const;
@@ -146,7 +146,14 @@ public:
     void intervalsNextPhase();
     bool isTrackActive() const;
     void trackPause();
-    void trackResume();
+    bool trackResume();
+    void suspendTrack();
+    bool awaitingResume() const { return mAwaitingResume; }
+    bool suspendFailed() const { return mSuspendFailed; }
+private:
+    bool mAwaitingResume = false;
+    bool mSuspendFailed = false;
+public:
     bool isTrackPaused() const;
     const Track::Data& getTrackData() const;
     void saveLap();

@@ -120,6 +120,12 @@ public:
     float       speedMps() const noexcept { return mPace.speedMps(); }
     bool        speedReady() const noexcept { return mPace.ready(); } ///< speedMps() measured, 0 included
     bool        altitude(float& altM) const noexcept;
+    // Reacquisition starts a new sensor history. Keep earlier climbing
+    // outside the window that a newly detected track can correct.
+    void restoreElevation(float ascent, float descent) noexcept {
+        mEffAsc = mLapsAsc = ascent;
+        mEffDesc = mLapsDesc = descent;
+    }
     float       ascentM() const noexcept { return mEffAsc; }
     float       descentM() const noexcept { return mEffDesc; }
     bool        lanePosition(double& lat, double& lon) const noexcept;

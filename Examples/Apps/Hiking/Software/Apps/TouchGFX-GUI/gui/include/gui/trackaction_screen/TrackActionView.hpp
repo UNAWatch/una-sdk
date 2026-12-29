@@ -46,6 +46,9 @@ protected:
     touchgfx::Callback<TrackActionView, int16_t>                      mCarouselCb;
 
     /// The item shown in row @p row.
+    bool mConfirmLater = false;
+    int16_t mPreviousCount = 0;
+    void confirmLater(bool show);
     uint16_t itemAt(int16_t row) const;
     bool     mLapShown = true;
 

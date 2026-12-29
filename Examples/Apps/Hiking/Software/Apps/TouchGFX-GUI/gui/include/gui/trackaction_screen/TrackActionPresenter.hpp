@@ -27,10 +27,14 @@ public:
 
     virtual ~TrackActionPresenter() {}
 
+    void onSettings(const Settings&) override;
     virtual void onTrackData(const Track::Data& data) override;
     virtual void onLapChanged(uint8_t lapEnd) override;
 
-    void resumeTrack();
+    bool resumeTrack();
+    void suspendTrack() { model->suspendTrack(); }
+    bool awaitingResume() const { return model->awaitingResume(); }
+    bool suspendFailed() const { return model->suspendFailed(); }
     void saveLap();
 
     /** Select which action the shared hold-confirm screen will perform. */

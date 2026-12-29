@@ -241,6 +241,7 @@ Screen* ScreenManager::create(ScreenId id)
         case ScreenId::TrackIntervalsAlert:       return new TrackIntervalsAlertScreen(m);
         case ScreenId::TrackIntervalsCompleted:   return new TrackIntervalsCompletedScreen(m);
         case ScreenId::TrackWorkoutStep:          return new TrackWorkoutStepScreen(m);
+        case ScreenId::SuspendConfirm:            return new SuspendConfirmScreen(m);
         case ScreenId::TrackAction:               return new TrackActionScreen(m);
         case ScreenId::TrackHoldConfirm:          return new TrackHoldConfirmScreen(m);
         case ScreenId::TrackLap:                  return new TrackLapScreen(m);

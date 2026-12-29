@@ -171,6 +171,27 @@ public:
      */
     static float Distance(const GpsPoint& p1, const GpsPoint& p2);
 
+    template<class Archive> void sessionFields(Archive& a) {
+        auto point = [&](GpsPoint& p) { a(p.latitude, p.longitude); };
+        point(mMin);
+        point(mMax);
+        point(mThresholds);
+        point(mBasePoint);
+        a(mUseRelative, mMaxDistanceFromCenter);
+        // Bound the thumbnail checkpoint on long rides. The FIT stream
+        // retains every GPS record, independent of this screen preview.
+        constexpr size_t maxPreview = 512;
+        if (!a.reading && mGpsPoints.size() > maxPreview) {
+            uint32_t count = maxPreview;
+            a(count);
+            for (size_t i = 0; i < maxPreview; ++i) {
+                point(mGpsPoints[i * (mGpsPoints.size() - 1) / (maxPreview - 1)]);
+            }
+        } else {
+            a.list(mGpsPoints, point);
+        }
+    }
+
 private:
     GpsPoint mMin { }; ///< Minimum GPS coordinates in the track.
     GpsPoint mMax { }; ///< Maximum GPS coordinates in the track.

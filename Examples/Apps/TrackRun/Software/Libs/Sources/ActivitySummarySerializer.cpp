@@ -179,7 +179,7 @@ bool ActivitySummarySerializer::load(ActivitySummary& summary)
 
     // If any fields are missing, just ignore it.
 
-#if defined(SIMULATOR)
+#if defined(SIMULATOR) || defined(__APPLE__)
 #if defined(_USE_32BIT_TIME_T)
     uint32_t tmp = 0;
 #else

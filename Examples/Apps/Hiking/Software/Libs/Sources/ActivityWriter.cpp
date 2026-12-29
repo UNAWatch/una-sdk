@@ -354,21 +354,20 @@ bool ActivityWriter::stop(const TrackData& track)
         ok = false;
     }
 
+    if (ok) {
+        std::string path = mFile->getPath();
+        ok = mMarker.publish(path);
+        if (ok) mFile->setPath(path.c_str());
+    }
+
     // The .fit is durably finished on disk: drop the recovery marker so the
     // next boot does not treat this activity as interrupted.
     if (ok) {
         mMarker.remove();
     }
 
-    // FIT durability IS the save-success contract: the kernel auto-registers the
-    // .fit the moment its FileGuard::close() fires (and recoverInterrupted()
-    // re-registers after a crash), so once `ok` is true the activity is never
-    // orphaned. The .json summary is auxiliary/best-effort — recovery cannot
-    // rebuild it — so a summary-only failure must NOT suppress registration.
-    // Attempt it ONLY when the FIT is durable (ok): with ok == false the marker
-    // is kept for next-boot recovery / the FIT is invalid, so a .json sidecar
-    // would misrepresent a non-durable activity. Log on failure; the return
-    // value is gated on FIT durability regardless.
+    // Publishing the finished FIT registers it with the kernel. The JSON
+    // sidecar is best effort and must not change the FIT save result.
     if (ok && !saveSummary(track)) {
         LOG_ERROR("Activity summary (.json) save failed; FIT is durable and registered\n");
     }
@@ -468,10 +467,13 @@ bool ActivityWriter::createAndOpenFile(std::time_t utc)
         return false;
     }
 
-    snprintf(&buff[len], sizeof(buff) - len, "activity_%04u%02u%02uT%02u%02u%02u.fit",
+    snprintf(&buff[len], sizeof(buff) - len, "activity_%04u%02u%02uT%02u%02u%02u.rsm",
         localTime.tm_year + 1900, localTime.tm_mon + 1, localTime.tm_mday,
         localTime.tm_hour, localTime.tm_min, localTime.tm_sec);
 
+    std::string target(buff);
+    target.replace(target.size() - 3, 3, "fit");
+    if (mKernel.fs.exist(buff) || mKernel.fs.exist(target.c_str())) return false;
     mFile = mKernel.fs.file(buff);
     if (!mFile || !mFile->open(true, true)) {
         LOG_ERROR("Failed to create file [%s]\n", buff);
