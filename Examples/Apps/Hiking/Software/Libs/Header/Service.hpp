@@ -197,7 +197,7 @@ private:
 
     // -- Track control --------------------------------------------------------
 
-    void sendInitialInfoToGui();
+    void sendInitialInfoToGui(bool includeSummary);
     /// Send the GUI a copy of mSummary (see mSummarySent).
     void sendSummary();
     void startTrack(std::time_t utc);

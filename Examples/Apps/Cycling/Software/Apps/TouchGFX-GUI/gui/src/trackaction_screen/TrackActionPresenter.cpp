@@ -41,9 +41,15 @@ void TrackActionPresenter::onLapChanged(uint8_t /*lapEnd*/)
     model->application().gotoTrackLapScreenNoTransition();
 }
 
-void TrackActionPresenter::resumeTrack()
+void TrackActionPresenter::onSettings(const Settings&)
 {
-    model->trackResume();
+    view.setUnitsImperial(model->isUnitsImperial());
+    onTrackData(model->getTrackData());
+}
+
+bool TrackActionPresenter::resumeTrack()
+{
+    return model->trackResume();
 }
 
 void TrackActionPresenter::saveLap()

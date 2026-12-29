@@ -422,8 +422,9 @@ void Service::onStartGUI()
 
     mSensorWristMotion.connect();
 
-    sendInitialInfoToGui();
-    if (!mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs)) {
+    const bool reopen = !mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs);
+    sendInitialInfoToGui(!reopen);
+    if (reopen) {
         startTrack(mTimeTracker.getExpectedUTC());
     }
 }
@@ -684,7 +685,7 @@ bool Service::hasFreshHrSample() const
     return mHrSampled && SDK::Timer::elapsed(mKernel.sys.getTimeMs(), mHrSampleMs) < skHrFreshMs;
 }
 
-void Service::sendInitialInfoToGui()
+void Service::sendInitialInfoToGui(bool includeSummary)
 {
     uint8_t hrThresholds[CustomMessage::kHrThresholdsCount];
     memcpy(hrThresholds, CustomMessage::kHrThresholdsDefault, sizeof(hrThresholds));
@@ -719,7 +720,7 @@ void Service::sendInitialInfoToGui()
     }
 
     SDK::send_msg<CustomMessage::SettingsUpd>(mKernel, mSettings, mIsImperial, mTimeFormat12h, hrThresholds, hrThresholdsCount);
-    sendSummary();
+    if (includeSummary) sendSummary();
     SDK::send_msg<CustomMessage::Battery>(mKernel, static_cast<uint8_t>(mBatterySoc.get()));
 }
 
@@ -793,14 +794,15 @@ void Service::startTrack(std::time_t utc)
     // Determine lap split source
     mLapDivSource = getLapDivSource();
 
+    if (restoring && !SessionStore::reopenPaused(*this, utc)) {
+        LOG_ERROR("Could not reopen suspended activity\n");
+        // Leave the paused menu. Relaunch retries I/O or runs marker recovery.
+        SDK::send_msg<SDK::Session::Signal<SDK::Session::Kept>>(mKernel);
+        return;
+    }
     connectSensors();
 
     if (restoring) {
-        if (!SessionStore::reopenPaused(*this, utc)) {
-            LOG_ERROR("Could not reopen suspended activity\n");
-            SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
-            return;
-        }
         mPauseSource = PauseSource::MANUAL;
         buildPartialSummary();
         sendSummary();

@@ -102,6 +102,25 @@ bool neverDecreases(const std::vector<float>& v)
 
 } // namespace
 
+TEST(TrackSource, ReacquisitionAddsOnlyFreshClimbToRestoredTotals)
+{
+    Run::TrackSource src;
+    ASSERT_TRUE(src.start(1000, 2, Oval::LaneTable::outdoor(), nullptr));
+    src.restoreElevation(20, 12);
+    Run::Baro b{};
+    b.valid = true;
+    b.ascentM = 50;
+    b.descentM = 30;
+    src.tick(2000, b);
+    EXPECT_FLOAT_EQ(src.ascentM(), 20);
+    EXPECT_FLOAT_EQ(src.descentM(), 12);
+    b.ascentM += 3;
+    b.descentM += 2;
+    src.tick(3000, b);
+    EXPECT_FLOAT_EQ(src.ascentM(), 23);
+    EXPECT_FLOAT_EQ(src.descentM(), 14);
+}
+
 TEST(TrackSource, TheDistanceFollowsTheLaneAndNeverDecreases)
 {
     // Five laps in lane 3 of a track not stored, at 4 m/s: the distance is

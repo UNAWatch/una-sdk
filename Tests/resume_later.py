@@ -99,5 +99,20 @@ def exercise(app):
     assert files('fit') == [fit] and fit.read_bytes() == raw
     print('Discard preserved the earlier recording', flush=True)
 
+    store('corrupt-start')
+    staged, = files('rsm')
+    before = staged.read_bytes()
+    damaged = bytearray(checkpoint.read_bytes())
+    damaged[-1] ^= 1
+    checkpoint.write_bytes(damaged)
+    launch('reject', '1500 screenshot rejected')
+    assert not checkpoint.exists() and staged.read_bytes() == before
+    launch('recover', '2000 screenshot recovered')
+    assert not files('rsm') and len(files('fit')) == 2
+    recovered, = [f for f in files('fit') if f != fit]
+    assert recovered.read_bytes()[14:len(before)] == before[14:]
+    assert fit.read_bytes() == raw
+    print('Recovered the staged recording after checkpoint corruption', flush=True)
+
 if __name__ == '__main__':
     exercise(sys.argv[1] if len(sys.argv) > 1 else 'RunLVGL')

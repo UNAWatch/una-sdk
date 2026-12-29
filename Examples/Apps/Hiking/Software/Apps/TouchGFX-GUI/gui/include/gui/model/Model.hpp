@@ -110,7 +110,7 @@ public:
     bool takeSettingsNotSaved();
     bool isTrackActive() const;
     void trackPause();
-    void trackResume();
+    bool trackResume();
     void suspendTrack();
     bool awaitingResume() const { return mAwaitingResume; }
     bool suspendFailed() const { return mSuspendFailed; }

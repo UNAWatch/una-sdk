@@ -560,11 +560,12 @@ void Service::onStartGUI()
 
     mSensorWristMotion.connect();
 
-    sendInitialInfoToGui();
+    const bool reopen = !mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs);
+    sendInitialInfoToGui(!reopen);
     scanWorkouts();
     sendWorkoutList();
     updatePreRun(true);
-    if (!mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs)) {
+    if (reopen) {
         startTrack(mTimeTracker.getExpectedUTC());
     }
 }
@@ -903,7 +904,7 @@ ActivityWriter::RecordData Service::prepareRecordData()
     return fitRecord;
 }
 
-void Service::sendInitialInfoToGui()
+void Service::sendInitialInfoToGui(bool includeSummary)
 {
     // Settings
     uint8_t hrThresholds[CustomMessage::kHrThresholdsCount];
@@ -939,7 +940,7 @@ void Service::sendInitialInfoToGui()
 
     std::memcpy(mHrThresholds, hrThresholds, sizeof(mHrThresholds));
     SDK::send_msg<CustomMessage::SettingsUpd>(mKernel, mSettings, mIsImperial, mTimeFormat12h, hrThresholds, CustomMessage::kHrThresholdsCount);
-    sendSummary();
+    if (includeSummary) sendSummary();
     SDK::send_msg<CustomMessage::Battery>(mKernel, static_cast<uint8_t>(mBatterySoc.get()));
 }
 
@@ -1010,6 +1011,8 @@ void Service::startTrack(std::time_t utc)
 
     mSessionNotEmpty = false;
     mLapNotEmpty = false;
+    mSavedAscent = mSavedDescent = 0.0f;
+    mTrackSrc.restoreElevation(0, 0);
     mLapAscentM  = 0.0f;
     mLapDescentM = 0.0f;
     mLapCarryMs = 0;
@@ -1067,18 +1070,16 @@ void Service::startTrack(std::time_t utc)
 
     mWristTiltDetector.reset();
 
+    if (restoring && !SessionStore::reopenPaused(*this, utc)) {
+        LOG_ERROR("Could not reopen suspended activity\n");
+        // Leave the paused menu. Relaunch retries I/O or runs marker recovery.
+        SDK::send_msg<SDK::Session::Signal<SDK::Session::Kept>>(mKernel);
+        return;
+    }
     connectSensors();
 
     if (mIntervalsMode || mWorkoutMode) {
         mActivityWriter.addWorkout(mProgram);
-    }
-
-    if (restoring) {
-        if (!SessionStore::reopenPaused(*this, utc)) {
-            LOG_ERROR("Could not reopen suspended activity\n");
-            SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
-            return;
-        }
     }
 
     // The run's distance from the lane, once the FIT file is open (the GPS
@@ -2444,6 +2445,7 @@ void Service::startTrackSource(uint32_t startMs)
         LOG_ERROR("The track distance did not start (lane %u)\n", mRunLane);
         return;
     }
+    mTrackSrc.restoreElevation(mSavedAscent, mSavedDescent);
     LOG_INFO("Track Run started: lane %u, %u stored tracks, %s\n", mRunLane, mStore.count(),
              mRunLane == Oval::Session::kNoLane           ? "on the road"
              : mTrackSrc.session().trackNumber() != 0     ? "on a stored track"
@@ -2590,6 +2592,7 @@ void Service::handleEvent(const CustomMessage::SetLane& event)
     }
     const uint32_t t = sensorNow();
     if (mTrackSrc.setLane(event.lane, t)) {
+        mRunLane = event.lane;
 #if TRACKRUN_GPS_TRACE_EN
         mTrace.action("lane_set", t, event.lane);
 #endif

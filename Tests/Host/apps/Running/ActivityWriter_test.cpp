@@ -917,5 +917,30 @@ TEST(ResumeLater, FailedCheckpointCanRetryAndCorruptionCannotAppend)
     SessionHarness restored(fx.kernel);
     EXPECT_FALSE(fit::ActivitySession::restore(restored));
     EXPECT_EQ(before, fx.fileSystem.readFile(path));
+    EXPECT_FALSE(fit::ActivitySession::pending(fx.fileSystem));
+}
+
+TEST(ResumeLater, FailedReopenPreservesSlotButBadChecksumHandsOffToRecovery)
+{
+    SDK::TestSupport::KernelFixture fx;
+    SessionHarness s(fx.kernel);
+    s.start();
+    ASSERT_TRUE(fit::ActivitySession::suspend(s));
+    const auto path = findFitPath(fx.fileSystem, ".rsm");
+    const auto before = fx.fileSystem.readFile(path);
+    fx.fileSystem.failWriteOpenSuffix = ".rsm";
+    SessionHarness retry(fx.kernel);
+    EXPECT_FALSE(fit::ActivitySession::restore(retry));
     EXPECT_TRUE(fit::ActivitySession::pending(fx.fileSystem));
+    fx.fileSystem.failWriteOpenSuffix = "";
+    auto bytes = fx.fileSystem.readFile(SDK::Session::checkpoint);
+    ASSERT_FALSE(bytes.empty());
+    bytes.back() ^= 1;
+    ASSERT_TRUE(fx.fileSystem.seedFile(SDK::Session::checkpoint, bytes));
+    SessionHarness rejected(fx.kernel);
+    EXPECT_FALSE(fit::ActivitySession::restore(rejected));
+    EXPECT_FALSE(fit::ActivitySession::pending(fx.fileSystem));
+    EXPECT_EQ(before, fx.fileSystem.readFile(path));
+    EXPECT_TRUE(rejected.mActivityWriter.recoverInterrupted());
+    EXPECT_FALSE(findFitPath(fx.fileSystem, ".fit").empty());
 }

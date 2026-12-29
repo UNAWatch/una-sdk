@@ -517,10 +517,11 @@ void Service::onStartGUI()
 
     mSensorWristMotion.connect();
 
-    sendInitialInfoToGui();
+    const bool reopen = !mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs);
+    sendInitialInfoToGui(!reopen);
     scanWorkouts();
     sendWorkoutList();
-    if (!mLeaving && mTrackState == Track::State::INACTIVE && SessionStore::pending(mKernel.fs)) {
+    if (reopen) {
         startTrack(mTimeTracker.getExpectedUTC());
     }
 }
@@ -837,7 +838,7 @@ ActivityWriter::RecordData Service::prepareRecordData()
     return fitRecord;
 }
 
-void Service::sendInitialInfoToGui()
+void Service::sendInitialInfoToGui(bool includeSummary)
 {
     // Settings
     uint8_t hrThresholds[CustomMessage::kHrThresholdsCount];
@@ -873,7 +874,7 @@ void Service::sendInitialInfoToGui()
 
     std::memcpy(mHrThresholds, hrThresholds, sizeof(mHrThresholds));
     SDK::send_msg<CustomMessage::SettingsUpd>(mKernel, mSettings, mIsImperial, mTimeFormat12h, hrThresholds, CustomMessage::kHrThresholdsCount);
-    sendSummary();
+    if (includeSummary) sendSummary();
     SDK::send_msg<CustomMessage::Battery>(mKernel, static_cast<uint8_t>(mBatterySoc.get()));
 }
 
@@ -998,6 +999,12 @@ void Service::startTrack(std::time_t utc)
 
     mWristTiltDetector.reset();
 
+    if (restoring && !SessionStore::reopenPaused(*this, utc)) {
+        LOG_ERROR("Could not reopen suspended activity\n");
+        // Leave the paused menu. Relaunch retries I/O or runs marker recovery.
+        SDK::send_msg<SDK::Session::Signal<SDK::Session::Kept>>(mKernel);
+        return;
+    }
     connectSensors();
 
     if (mIntervalsMode || mWorkoutMode) {
@@ -1005,11 +1012,6 @@ void Service::startTrack(std::time_t utc)
     }
 
     if (restoring) {
-        if (!SessionStore::reopenPaused(*this, utc)) {
-            LOG_ERROR("Could not reopen suspended activity\n");
-            SDK::send_msg<CustomMessage::TrackStartFailed>(mKernel);
-            return;
-        }
         buildPartialSummary();
         sendSummary();
         processTrack();

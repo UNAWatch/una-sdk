@@ -31,6 +31,8 @@ class ActivitySession {
         bool reading = false;
         bool valid = true;
 
+        bool atEnd() const { return reading && pos == bytes.size(); }
+
         template<class T> void field(T& value) {
             static_assert(std::is_arithmetic_v<T>);
             if (!valid || pos + sizeof(T) > (reading ? bytes.size() : limit)) {
@@ -81,21 +83,33 @@ class ActivitySession {
         return f->close() && ok && fs.rename(temp, slot);
     }
 
+    // A rejected checkpoint must not block every subsequent launch.
+    // Remove only the resume slot. The existing interrupted-recording
+    // path owns the marker and staged bytes on the next start. A failed
+    // removal leaves everything in place for a retry.
+    static bool reject(FS& fs) {
+        consume(fs);
+        return false;
+    }
+
     static bool load(FS& fs, Archive& a) {
         auto f = fs.file(slot);
         if (!f || !f->open(false)) return false;
         const size_t len = f->size();
         size_t n = 0;
         uint32_t hash = 0;
-        bool ok = len >= 16 && len <= limit;
-        if (ok) {
-            a.bytes.resize(len);
-            ok = f->read(a.bytes.data(), len, n) && n == len;
-            std::memcpy(&hash, a.bytes.data() + len - sizeof(hash), sizeof(hash));
-            a.bytes.resize(len - sizeof(hash));
+        if (len < 16 || len > limit) {
+            if (!f->close()) return false;
+            return reject(fs);
         }
+        a.bytes.resize(len);
+        const bool ok = f->read(a.bytes.data(), len, n) && n == len;
+        if (!f->close() || !ok) return false;
+        std::memcpy(&hash, a.bytes.data() + len - sizeof(hash), sizeof(hash));
+        a.bytes.resize(len - sizeof(hash));
         a.reading = true;
-        return f->close() && ok && hash == checksum(a.bytes.data(), a.bytes.size());
+        if (hash != checksum(a.bytes.data(), a.bytes.size())) return reject(fs);
+        return true;
     }
 
     template<class Service> static void fields(Service& s, Archive& a) {
@@ -184,24 +198,32 @@ public:
         Archive a;
         std::string path;
         uint32_t end = 0, version = 0, id = 0, expected = 0;
-        if (!load(fs, a) || !w.mMarker.read(path, end)) return false;
+        if (!load(fs, a)) return false;
+        bool ioError = false;
+        if (!w.mMarker.read(path, end, &ioError)) return ioError ? false : reject(fs);
         a(version, id, expected);
         if (version != schema || expected != end || end < 14 ||
             id != checksum(path.data(), path.size()) || path.size() < 4 ||
-            path.compare(path.size() - 4, 4, ".rsm") != 0) return false;
+            path.compare(path.size() - 4, 4, ".rsm") != 0) return reject(fs);
+        if (!fs.exist(path.c_str())) return reject(fs);
         auto file = fs.file(path.c_str());
         if (!file || !file->open(false)) return false;
         char header[14]{};
         size_t n = 0;
-        bool ok = file->size() == end && file->read(header, sizeof(header), n)
-            && n == sizeof(header) && header[0] == 14
-            && std::memcmp(header + 4, "\0\0\0\0.FIT", 8) == 0;
+        if (file->size() != end) {
+            if (!file->close()) return false;
+            return reject(fs);
+        }
+        const bool ok = file->read(header, sizeof(header), n) && n == sizeof(header);
         if (!file->close() || !ok) return false;
+        if (header[0] != 14 || std::memcmp(header + 4, "\0\0\0\0.FIT", 8) != 0) {
+            return reject(fs);
+        }
         w.mFile = std::move(file);
         w.mFit = std::make_unique<FitWriter>(*w.mFile);
         fields(s, a);
-        if (!a.valid || a.pos != a.bytes.size() || !w.mFit->ok() ||
-            !w.mFile->open(true, false)) return false;
+        if (!a.valid || a.pos != a.bytes.size() || !w.mFit->ok()) return reject(fs);
+        if (!w.mFile->open(true, false)) return false;
         if (!w.mFile->seek(end)) {
             w.mFile->close();
             return false;

@@ -46,6 +46,7 @@ public:
     void onKey(uint8_t code) override;
 
     // ModelListener
+    void onSettings(const Settings&) override;
     void onTrackData(const Track::Data& data) override;
     void onLapChanged(uint8_t lapEnd) override;
 

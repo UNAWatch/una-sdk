@@ -259,18 +259,28 @@ void TrackActionView::confirmLater(bool show)
 void TrackActionView::handleKeyEvent(uint8_t key)
 {
     namespace Btn = SDK::GUI::Button;
+    const auto suspend = [this] {
+        presenter->suspendTrack();
+        if (!presenter->suspendFailed()) return;
+        if (mConfirmLater) {
+            confirmLater(false);
+        } else {
+            menuLayout.selectItem(Menu::ID_LATER);
+            menuLayout.invalidate();
+        }
+    };
     if (mConfirmLater) {
         if (key == Btn::L1) menuLayout.selectPrev();
         if (key == Btn::L2) menuLayout.selectNext();
         if (key == Btn::R2 || (key == Btn::R1 && menuLayout.getSelectedItem() == 0)) {
             confirmLater(false);
         } else if (key == Btn::R1) {
-            presenter->suspendTrack();
+            suspend();
         }
         return;
     }
     if (key == Btn::R2 && presenter->awaitingResume()) {
-        presenter->suspendTrack();
+        suspend();
         return;
     }
 
@@ -309,11 +319,11 @@ void TrackActionView::handleKeyEvent(uint8_t key)
     if (key == SDK::GUI::Button::R1) {
         switch (itemAt(static_cast<int16_t>(menuLayout.getSelectedItem()))) {
         case Menu::ID_LATER:
-            if (presenter->awaitingResume()) presenter->suspendTrack();
+            if (presenter->awaitingResume()) suspend();
             else confirmLater(true);
             break;
         case Menu::ID_RESUME:
-            presenter->resumeTrack();
+            if (!presenter->resumeTrack()) break;
             application().gotoTrackScreenNoTransition();
             break;
         case Menu::ID_LAP:

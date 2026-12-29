@@ -103,6 +103,12 @@ void TrackActionScreen::build()
     mCarousel->setCallback(&TrackActionScreen::carouselCb, this);
 }
 
+void TrackActionScreen::onSettings(const Settings&)
+{
+    mIsImperial = mModel.isUnitsImperial();
+    onTrackData(mModel.getTrackData());
+}
+
 void TrackActionScreen::onShow()
 {
     mIsImperial = mModel.isUnitsImperial();
@@ -160,7 +166,7 @@ void TrackActionScreen::onKey(uint8_t code)
                     else ScreenManager::instance().goTo(ScreenId::SuspendConfirm);
                     break;
                 case Menu::ID_RESUME:
-                    mModel.trackResume();
+                    if (!mModel.trackResume()) break;
                     ScreenManager::instance().goTo(ScreenId::Track);
                     break;
                 case Menu::ID_LAP:

@@ -273,13 +273,13 @@ void Model::trackPause()
 void Model::suspendTrack()
 {
     mSuspendFailed = !SDK::send_msg<SDK::Session::Signal<SDK::Session::Suspend>>(mKernel);
+    if (mSuspendFailed) ScreenManager::instance().goTo(ScreenId::TrackAction);
 }
 
-void Model::trackResume()
+bool Model::trackResume()
 {
-    mAwaitingResume = false;
     mSuspendFailed = false;
-    SDK::send_msg<CustomMessage::TrackResume>(mKernel);
+    return SDK::send_msg<CustomMessage::TrackResume>(mKernel);
 }
 
 bool Model::isTrackPaused() const
@@ -567,7 +567,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             break;
         case SDK::Session::Prompt:
             // The prompt is already visible on a normal cold launch.
-            if (mAwaitingResume) break;
+            if (mAwaitingResume || mTrackState == Track::State::ACTIVE) break;
             [[fallthrough]];
         case SDK::Session::Failed:
             mSuspendFailed = message->getType() == SDK::Session::Failed;
@@ -583,7 +583,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             auto* msg = static_cast<CustomMessage::TrackStateUpd*>(message);
             if (mTrackState != msg->state) {
                 mTrackState = msg->state;
-                if (mTrackState == Track::State::INACTIVE) mAwaitingResume = false;
+                if (mTrackState != Track::State::PAUSED) mAwaitingResume = false;
                 if (mTrackState != Track::State::PAUSED) {
                     mPausedLapTaken = false;
                 }
