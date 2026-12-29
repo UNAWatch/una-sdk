@@ -73,6 +73,7 @@ add_executable(una-sdk-host-tests
     metrics/SpeedSmoother_test.cpp
     metrics/GpsSpeedFilter_test.cpp
     metrics/VariableCounter_test.cpp
+    utils/ActivityIdle_test.cpp
     utils/ClockTime_test.cpp
     utils/Utils_test.cpp
     utils/CopyUtf8_test.cpp

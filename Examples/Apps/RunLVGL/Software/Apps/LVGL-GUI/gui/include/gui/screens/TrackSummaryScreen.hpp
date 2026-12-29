@@ -23,6 +23,7 @@
 class TrackSummaryScreen : public Screen
 {
 public:
+    IdleScreen idleScreen() override { return IdleScreen::Summary; }
     explicit TrackSummaryScreen(Model& model);
 
     void onShow() override;

@@ -29,6 +29,9 @@ public:
 
     void bind(Model* m) { model = m; }
 
+    using IdleScreen = SDK::GUI::ActivityIdle::Screen;
+    virtual IdleScreen idleScreen() { return IdleScreen::Other; }
+    virtual void showReminder(uint8_t) {}
     virtual void onIdleTimeout() {}
     virtual void onSuspend() {}
     virtual void onGpsFix(bool acquired) { (void)acquired; }

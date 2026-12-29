@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "gui/screens/Screen.hpp"
+#include "SDK/GUI/LVGL/ActivityReminder.hpp"
 #include "gui/widgets/Widgets.hpp"
 #include "gui/widgets/WheelMenu.hpp"
 
@@ -31,6 +32,8 @@ public:
     void onKey(uint8_t code) override;
 
     // ModelListener
+    IdleScreen idleScreen() override;
+    void showReminder(uint8_t seconds) override;
     void onIdleTimeout() override;
     void onGpsFix(bool acquired) override;
     void onAccessoryStatus(uint8_t state, const char* name) override;
@@ -40,6 +43,7 @@ protected:
     void build() override;
 
 private:
+    SDK::LVGL::ActivityReminder mReminder;
     using Menu = App::MenuNav::Root;
 
     void confirm();
