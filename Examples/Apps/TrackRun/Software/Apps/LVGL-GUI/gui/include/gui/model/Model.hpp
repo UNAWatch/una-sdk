@@ -77,7 +77,7 @@ public:
     void handleKeyEvent(uint8_t key);
     void resetIdleTimer();
     void exitApp(int status = 0);
-    bool consumeReminderKey(uint8_t key) { return mActivityIdle.consume(key); }
+    bool consumeReminderKey(uint8_t key) { return mActivityIdle.consume(key, mKernel); }
 
     // Date/Time
     void getDate(uint8_t& month, uint8_t& day, uint8_t& weekday) const;

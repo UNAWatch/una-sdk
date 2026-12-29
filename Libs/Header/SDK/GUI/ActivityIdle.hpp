@@ -19,7 +19,7 @@ public:
 
     // Called only on the pre-start menu. The kernel sends press, click, release.
     // Swallow the click belonging to a dismissing press, including a Start click.
-    bool consume(uint8_t key)
+    bool consume(uint8_t key, const Kernel& kernel)
     {
         if (!Button::isButtonCode(key)) {
             return false;
@@ -31,10 +31,14 @@ public:
             return true;
         }
         mSwallow = false;
-        mScreen = Screen::Other;
         if (!mSeconds) {
+            if (!mShown) {
+                mScreen = Screen::Other;
+            }
             return false;
         }
+        // Start the grace period on dismissal, not on the following release.
+        mSince = kernel.sys.getTimeMs();
         mSeconds = 0;
         mSwallow = press;
         return true;
@@ -42,6 +46,7 @@ public:
 
 private:
     static constexpr uint32_t kReadyMs = 120000;
+    static constexpr uint32_t kDismissedMs = 180000;
     static constexpr uint32_t kSummaryMs = 300000;
     static constexpr uint8_t kCountdownSeconds = 30;
 
@@ -50,7 +55,7 @@ private:
     template<class Display>
     bool tick(uint32_t now, Screen screen, bool fixed, Display display)
     {
-        if (screen == Screen::Start && !mSeconds && (!fixed || mShown)) {
+        if (screen == Screen::Start && !mShown && !fixed) {
             screen = Screen::Other;
         }
         if (screen != mScreen) {
@@ -62,10 +67,16 @@ private:
         if (screen == Screen::Summary) {
             return elapsed >= kSummaryMs;
         }
-        if (screen != Screen::Start || (!mShown && elapsed < kReadyMs)) {
+        if (screen != Screen::Start) {
             return false;
         }
+        if (mShown && !mSeconds) {
+            return elapsed >= kDismissedMs;
+        }
         if (!mShown) {
+            if (elapsed < kReadyMs) {
+                return false;
+            }
             mShown = true;
             mSince = now; // Always give a full 30 seconds, even after a late frame.
         }
