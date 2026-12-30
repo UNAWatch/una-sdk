@@ -171,15 +171,19 @@ if git rev-parse --git-dir > /dev/null 2>&1; then
         ;;
     esac
     fi
-    log "Checking for uncommitted changes"
-    git_status_output=$(git status --porcelain 2>&1 || echo "failed")
-    log "git status --porcelain output: '$git_status_output'"
-    if [ "$git_status_output" != "failed" ] && [ -n "$git_status_output" ]; then
-      log "Uncommitted changes detected, appending '-dirty'"
-      BUILD_VERSION="${BUILD_VERSION}-dirty"
-    else
-      log "No uncommitted changes"
-    fi
+  fi
+  # A changed tree is not the commit it is named after. Untracked files count
+  # too: apps glob their sources, so a new file is built without any tracked
+  # file changing. autocrlf=input makes a Windows checkout compare clean in a
+  # Linux container, which would otherwise see every CRLF file as changed.
+  if ! changes=$(git -c core.autocrlf=input status --porcelain 2>/dev/null); then
+    log "git status failed, appending '-dirty'"
+    BUILD_VERSION="${BUILD_VERSION}-dirty"
+  elif [ -n "$changes" ]; then
+    log "Uncommitted changes, appending '-dirty': $changes"
+    BUILD_VERSION="${BUILD_VERSION}-dirty"
+  else
+    log "No uncommitted changes"
   fi
 else
   log "No git directory found, using default version"

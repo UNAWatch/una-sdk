@@ -79,7 +79,7 @@ EOF
 chmod +x "$fake/git"
 
 cleanup() {
-  rm -rf "$empty" "$inside" "$owned" "$fake"
+  rm -rf "$empty" "$inside" "$owned" "$fake" ${repo:+"$repo"}
   rm -f "$cfg" "$log"
 }
 trap cleanup EXIT
@@ -110,5 +110,54 @@ case "$out" in
   *BUILD_VERSION=0.0.0-dev*) ;;
   *) echo "dubious-ownership path should keep the default version, got: $out" >&2; status=1 ;;
 esac
+
+# On a release tag, uncommitted changes must show in the version.
+repo=$(mktemp -d)
+git -C "$repo" init -q
+git -C "$repo" config core.autocrlf false
+printf 'one\n' > "$repo/file.txt"
+git -C "$repo" add file.txt
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+  commit -q -m "release"
+git -C "$repo" -c tag.gpgsign=false tag v1.2.3
+
+expect_version() {
+  local got
+  got=$(bash "$script_dir/una-version.sh" "$repo" 2>/dev/null | sed -n 's/^BUILD_VERSION=//p')
+  if [ "$got" != "$2" ]; then
+    echo "$1: expected $2, got: $got" >&2
+    status=1
+  fi
+}
+
+expect_version "clean tag" "1.2.3"
+printf 'new source\n' > "$repo/new.cpp"
+expect_version "tag with an untracked file" "1.2.3-dirty"
+rm "$repo/new.cpp"
+mkdir "$repo/build"
+printf '*\n' > "$repo/build/.gitignore"
+expect_version "tag with ignored build output" "1.2.3"
+# A Windows checkout read by a Linux container: CRLF files, no autocrlf set, and
+# file times that differ from the index, so git compares the contents.
+rm "$repo/file.txt"
+git -C "$repo" -c core.autocrlf=true checkout -q -- file.txt
+touch -t 200101010000 "$repo/file.txt"
+expect_version "tag checked out with CRLF line endings" "1.2.3"
+printf 'two\n' > "$repo/file.txt"
+expect_version "tag with a changed file" "1.2.3-dirty"
+git -C "$repo" add file.txt
+expect_version "tag with a staged change" "1.2.3-dirty"
+
+# The same after a commit on top of the tag.
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+  commit -q -m "change"
+after="1.2.3-1-$(git -C "$repo" rev-parse --short=7 HEAD)"
+expect_version "clean commit after the tag" "$after"
+rm "$repo/file.txt"
+git -C "$repo" -c core.autocrlf=true checkout -q -- file.txt
+touch -t 200101010000 "$repo/file.txt"
+expect_version "commit after the tag checked out with CRLF line endings" "$after"
+printf 'three\n' > "$repo/file.txt"
+expect_version "commit after the tag with a changed file" "$after-dirty"
 
 exit "$status"

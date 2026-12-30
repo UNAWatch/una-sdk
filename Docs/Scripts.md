@@ -311,7 +311,7 @@ The script implements sophisticated version detection:
    ./una-version.sh
    echo $BUILD_VERSION
    ```
-   Output: Version string like "1.2.3", "1.2.3-abc1234", or "1.2.3-abc1234-dirty"
+   Output: Version string like "1.2.3", "1.2.3-dirty", "1.2.3-4-abc1234", or "1.2.3-4-abc1234-dirty"
 
 2. **Get version for specific directory**:
    ```bash
